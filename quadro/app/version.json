@@ -1,9 +1,9 @@
 {
- "version": 19,
- "notes": "Scegli su quali dispositivi arrivano le notifiche; corretto il tasto Registra della fattura d'acquisto.",
+ "version": 20,
+ "notes": "Nuovo tasto Importa preventivo in Documenti: apri il file preparato da Claude dagli appunti e il preventivo si compila da solo.",
  "sha256": {
-  "server.py": "e1666abc59e71e177fdc660dfce9fb51f071777efa57c51f0ca0af7777e66c3d",
-  "index.html": "7f37fa1d1da1cf53715d5ef14feb70a0002dc0b75cec8df74baa9fba9d49029c",
+  "server.py": "c0872002b444fd9a9527bb761117e0d5aa3ca09c19c9663724c0d19cdab674a4",
+  "index.html": "b2ba1790eeaf5d6ae344b2554b9c461f2b29393d48bfff167d6558f4946a398c",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
