@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211d1e" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -124,7 +125,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .hq{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:2px 2px 16px;margin:0 -2px}
 .hq::-webkit-scrollbar{display:none}
 .hq button{min-width:86px;display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:12px 10px 10px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
-.hq button .ic{font-size:22px;line-height:1}
+.hq button .ic{font-size:22px;line-height:1;color:var(--brand)}
 .hq button:active{transform:scale(.97)}
 .hgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .hcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -332,24 +333,104 @@ nav button.on .badge{background:#fff;color:var(--brand)}
   .mview .mh,.mview .mb{padding:12px}
   .mview .acts .btn{flex:1 1 auto}
 }
+
+/* ===== v43: nuova grafica (menu laterale, barra in basso, tema scuro) ===== */
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.ni{width:19px;height:19px;flex:none}
+nav button{display:inline-flex;align-items:center;gap:7px}
+#navMore{display:none}
+.ngrp,.nfill{display:none}
+.card,.hcard{border-radius:16px}
+.card h2{font-size:16px;padding:15px 18px}
+.btn{border-radius:10px;min-height:38px}
+.btn.small{min-height:30px}
+/* Home: riquadri chiari con pallino di stato al posto del quadro elettrico */
+.quadro{background:none;box-shadow:none;padding:0;gap:14px;margin-bottom:18px}
+.quadro::before,.quadro::after{display:none}
+.mod{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:none;padding:16px 18px;min-height:112px;color:var(--ink)}
+.mod:hover{border-color:#d9d1ce}
+.mod .led{position:static;order:-1;width:10px;height:10px;margin-bottom:6px;box-shadow:none}
+.mod .led.g,.mod .led.a,.mod .led.r{box-shadow:none}
+.mod .led.g{background:#1e7a46}.mod .led.a{background:#c77700}.mod .led.r{background:var(--brand)}
+.mod-l{color:var(--muted)}.mod-s{color:var(--muted)}
+.hq button{border-radius:16px}
+@media (min-width:901px){
+  body{padding-left:248px}
+  header{position:fixed;left:0;top:0;bottom:0;width:248px;flex-direction:column;align-items:stretch;gap:0;padding:20px 14px 16px;border-bottom:0;border-right:1px solid var(--line);border-image:none;overflow-y:auto;z-index:20}
+  header h1{padding:0 10px 14px}
+  header h1 img{height:32px}
+  nav{flex-direction:column;flex-wrap:nowrap;gap:2px;flex:1}
+  nav button{display:flex;align-items:center;gap:12px;text-align:left;padding:9px 12px;border-radius:10px;opacity:1;color:#4a4241;font-weight:500}
+  nav button:hover{background:var(--bg);color:var(--ink)}
+  nav button.on{background:var(--brand-soft);color:var(--brand);font-weight:650}
+  nav button.on .badge{background:var(--brand);color:#fff}
+  nav button .badge{margin-left:auto}
+  .ngrp{display:block;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px}
+  .nfill{display:block;flex:1;min-height:12px}
+  .who{margin:10px 12px 0;font-size:12.5px}
+  header .logout{margin:8px 12px 0;align-self:flex-start}
+  main{padding:28px 36px 60px}
+}
+@media (max-width:720px){
+  header nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;flex-wrap:nowrap;overflow:visible;gap:0;width:auto;background:var(--panel);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.05)}
+  header nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:4px 2px;border-radius:10px;font-size:11px;font-weight:600;color:var(--muted);opacity:1;position:relative;background:none}
+  header nav button:hover{background:none;color:var(--ink)}
+  header nav button.on{background:none;color:var(--brand)}
+  header nav button .ni{width:24px;height:24px}
+  header nav button.more{display:none}
+  header nav .badge{position:absolute;top:2px;left:50%;margin-left:6px;min-width:16px;line-height:16px;font-size:10.5px;padding:0 4px}
+  header nav button.on .badge{background:var(--brand);color:#fff}
+  #navMore{display:flex}
+  main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .quadro{grid-template-columns:1fr 1fr;gap:10px}
+  .mod{min-height:100px;padding:14px}
+  .mod-n{font-size:26px}
+}
+@media (max-width:720px){body.in-ha header{padding:6px 12px}}
+.more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.more-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.more-grid button .ni{width:24px;height:24px;color:var(--brand)}
+.more-grid button.on{border-color:var(--brand);background:var(--brand-soft)}
+/* tema scuro automatico */
+@media (prefers-color-scheme:dark){
+  :root{--bg:#161314;--panel:#211d1e;--ink:#f1eceb;--muted:#a79e9c;--line:#3a3334;--brand:#e5393f;--brand-dark:#ff6b6f;--brand-soft:#3a1d1f;--green:#3fb06e;--green-soft:#173326;--ok:#3fb06e;--ok-soft:#173326;--warn:#e0a242;--warn-soft:#3a2b14;--bad:#ff7a7a;--bad-soft:#3d1c1d}
+  header,header nav{background:var(--panel)}
+  nav button{color:var(--ink)}
+  @media (min-width:901px){nav button{color:#d6cfcd}}
+  th{background:#272223}
+  tbody tr:hover{background:#2a2526}
+  .grp,.ag-day{background:#272223}
+  label.f input,label.f select,label.f textarea,select.inl,input.inl,.memo-add input,.items .it .iDesc{background:#191617;color:var(--ink);border-color:var(--line)}
+  .cal button.out{color:#5d5556}
+  .mod .led.g{background:#3fb06e}.mod .led.a{background:#e0a242}
+  #toast div{background:#f1eceb;color:#161314}
+  .modal{background:rgba(0,0,0,.6)}
+  header h1 img{filter:brightness(0) invert(1) contrast(.9)}
+}
 </style>
 </head>
 <body>
 <header>
   <h1><img src="logo.png" alt="PGE Impianti Elettrici" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PGE',style:'font-size:22px;line-height:38px;color:#c4161c'}))"><span class="appname">Quadro</span></h1>
-  <nav id="nav">
-    <button data-tab="home" class="on">Home</button>
-    <button data-tab="memo">Promemoria<span class="badge hidden" id="memoBadge"></span></button>
-    <button data-tab="ag">Agenda<span class="badge hidden" id="agBadge"></span></button>
-    <button data-tab="mail">Posta<span class="badge hidden" id="mailBadge"></span></button>
-    <button data-tab="cassa">Cassa</button>
-    <button data-tab="fat">Fatturato</button>
-    <button data-tab="scad">Scadenzario</button>
-    <button data-tab="acq">Fatture di acquisto</button>
-    <button data-tab="pn">Prima nota</button>
-    <button data-tab="doc">Documenti</button>
-    <button data-tab="cli">Clienti</button>
-    <button data-tab="set">Impostazioni</button>
+  <nav id="nav" aria-label="Sezioni">
+    <div class="ngrp">Oggi</div>
+    <button data-tab="home" class="on"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span class="nl">Home</span></button>
+    <button data-tab="ag"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="nl">Agenda</span><span class="badge hidden" id="agBadge"></span></button>
+    <button data-tab="memo" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="nl">Promemoria</span><span class="badge hidden" id="memoBadge"></span></button>
+    <button data-tab="mail"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="nl">Posta</span><span class="badge hidden" id="mailBadge"></span></button>
+    <div class="ngrp">Soldi</div>
+    <button data-tab="cassa" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/></svg><span class="nl">Cassa</span></button>
+    <button data-tab="scad" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="nl">Scadenzario</span></button>
+    <button data-tab="fat" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Fatturato</span></button>
+    <button data-tab="acq" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/></svg><span class="nl">Fatture di acquisto</span></button>
+    <button data-tab="pn" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg><span class="nl">Prima nota</span></button>
+    <div class="ngrp">Lavoro</div>
+    <button data-tab="doc"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
+    <button data-tab="cli" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span class="nl">Clienti</span></button>
+    <div class="nfill"></div>
+    <button data-tab="set" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span class="nl">Impostazioni</span></button>
+    <button id="navMore" type="button" aria-label="Altre sezioni"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="nl">Altro</span></button>
   </nav>
   <div class="who" id="who"></div><button class="logout hidden" id="logoutBtn">Esci</button>
 </header>
@@ -380,11 +461,11 @@ nav button.on .badge{background:#fff;color:var(--brand)}
       <button class="mod" data-go="mail"><i class="led" id="ledMail"></i><span class="mod-n" id="nMail">–</span><span class="mod-l">Mail da leggere</span><span class="mod-s" id="sMail"></span></button>
     </div>
     <nav class="hq" id="hQuick" aria-label="Azioni rapide">
-      <button data-q="ag"><span class="ic">📅</span>Appuntamento</button>
-      <button data-q="memo"><span class="ic">📝</span>Promemoria</button>
-      <button data-q="dico"><span class="ic">📋</span>DiCo</button>
-      <button data-q="fatt"><span class="ic">🧾</span>Fattura</button>
-      <button data-q="mail"><span class="ic">✉️</span>Mail</button>
+      <button data-q="ag"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Appuntamento</button>
+      <button data-q="memo"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Promemoria</button>
+      <button data-q="dico"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>DiCo</button>
+      <button data-q="fatt"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Fattura</button>
+      <button data-q="mail"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Mail</button>
     </nav>
     <div class="hgrid">
       <section class="hcard"><h2>Agenda<button class="hlink" data-go="ag">Apri</button></h2><div id="hAg"><div class="loading">Carico…</div></div></section>
@@ -846,7 +927,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 42;
+const APP_VERSION = 43;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -930,11 +1011,17 @@ function setTab(t){
   S.tab = t;
   const navT = (t === "rap" || t === "dico") ? "doc" : t;
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
+  const mb = document.querySelector(`#nav button[data-tab="${navT}"]`); $("#navMore").classList.toggle("on", !!(mb && mb.classList.contains("more")));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
   ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
   $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa"].includes(t));
   refresh();
 }
+$("#navMore").onclick = () => {
+  const items = [...document.querySelectorAll("#nav button.more")];
+  const close = sheet("Altre sezioni", `<div class="more-grid">${items.map(b => `<button type="button" data-mt="${b.dataset.tab}" class="${b.classList.contains("on") ? "on" : ""}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>`).join("")}</div>`, [{label:"Chiudi"}]);
+  $("#shBody").onclick = e => { const x = e.target.closest("[data-mt]"); if (x) { close(); setTab(x.dataset.mt); } };
+};
 function renderMonth(){ const [y,m] = S.month.split("-").map(Number); $("#mLabel").textContent = `${MESI[m-1]} ${y}`; }
 async function refresh(force){
   renderMonth();
@@ -2054,7 +2141,7 @@ $("#rSave").onclick = async () => {
 };
 
 // ---------- avvio ----------
-document.querySelectorAll("#nav button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+document.querySelectorAll("#nav button[data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $("#mPrev").onclick = () => { S.month = shiftMonth(S.month, -1); S.sel.clear(); refresh(); };
 $("#mNext").onclick = () => { S.month = shiftMonth(S.month, 1); S.sel.clear(); refresh(); };
 $("#mToday").onclick = () => { S.month = todayIso().slice(0,7); S.sel.clear(); refresh(); };

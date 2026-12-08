@@ -1,9 +1,9 @@
 {
- "version": 42,
- "notes": "Le risposte a Claude non contengono pi\u00f9 password o chiavi.",
+ "version": 43,
+ "notes": "Nuova grafica: menu laterale sul Mac, barra in basso sull'iPhone, Home a riquadri, tema scuro automatico.",
  "sha256": {
-  "server.py": "a16e00583ccb6a4f202571a45c8b4b646cd4487117d4d5804388e2897d49bc33",
-  "index.html": "72eea78e09871106bb8ecf5ca5b2e3645097b8e9c2f7d046a15728ad2c282a35",
+  "server.py": "c2c30662718025aa44df65dffe42dc86620bec67443c2861ec317bd397d158d7",
+  "index.html": "7ad50df08b14cd507b07b9727ee453c54d7aea8e5a82da3bb10a1d4eac3cb378",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
