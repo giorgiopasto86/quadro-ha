@@ -822,7 +822,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1780,8 +1780,15 @@ $("#edSave").onclick = async () => {
       }
     }
     if (S.editDoc && !await confirmBox("Salvare le modifiche?", `<p>Aggiorno ${esc(t.one.toLowerCase())} n. <b>${esc(S.editDoc.number ?? "")}${esc(S.editDoc.numeration || "")}</b> su Fatture in Cloud. Il numero resta lo stesso.</p>`)) return;
-    const j = S.editDoc ? await api("PUT", `${C()}/issued_documents/${S.editDoc.id}`, { data })
-                        : await api("POST", `${C()}/issued_documents`, { data });
+    const send = () => S.editDoc ? api("PUT", `${C()}/issued_documents/${S.editDoc.id}`, { data }) : api("POST", `${C()}/issued_documents`, { data });
+    let j;
+    try { j = await send(); }
+    catch (e) {
+      // righe titolo (es. INGRESSO) a quantità 0: se Fatture in Cloud non le accetta, le rimando con quantità 1 e prezzo 0
+      if (!(e.status === 422 || e.status === 400) || !data.items_list.some(i => !i.qty && !i.net_price)) throw e;
+      data.items_list = data.items_list.map(i => (!i.qty && !i.net_price) ? { ...i, qty: 1 } : i);
+      j = await send();
+    }
     if (S.editDoc && !(j.data && j.data.id)) j.data = { id: S.editDoc.id };
     toast(S.editDoc ? "Modifiche salvate su Fatture in Cloud." : `${t.one} salvato su Fatture in Cloud.`);
     S.editDoc = null; S.edPdf = null;
@@ -1931,14 +1938,17 @@ function quoteItems(d, vatId){
   const out = [];
   for (const s of d.sezioni) {
     const groups = [[s.nome, s.voci || []], ...(s.sotto || []).map(g => [g.nome, g.voci || []])];
-    for (const [sec, voci] of groups) for (const v of voci) {
+    for (const [sec, voci] of groups) {
+      if (sec && voci.length) out.push({ name: String(sec).toUpperCase(), qty: 0, net_price: 0, vat: { id: vatId } });   // riga titolo dell'ambiente
+      for (const v of voci) {
       if (!v || !v.titolo) continue;
       const qty = Number(v.qta ?? 1), price = Number(v.prezzo);
       if (!isFinite(qty) || !isFinite(price)) throw new ApiError(`Quantità o prezzo non validi nella voce «${v.titolo}».`);
-      out.push({ name: sec ? `${sec} – ${v.titolo}` : v.titolo, qty, net_price: r2(price), vat: { id: vatId }, ...(v.descrizione ? { description: v.descrizione } : {}) });
+      out.push({ name: v.titolo, qty, net_price: r2(price), vat: { id: vatId }, ...(v.descrizione ? { description: v.descrizione } : {}) });
+      }
     }
   }
-  if (!out.length) throw new ApiError("Nel file non trovo le voci del preventivo.");
+  if (!out.some(i => i.qty)) throw new ApiError("Nel file non trovo le voci del preventivo.");
   return out;
 }
 async function importQuote(){
@@ -1953,7 +1963,7 @@ async function importQuote(){
       const known = findByName(S.ref.clients, d.cliente);
       parsed = d;
       box.innerHTML = `<div class="msg ok" style="margin-top:10px"><b>${esc(d.tipo || "Preventivo")} – ${esc(d.cliente)}</b>${d.luogo ? " · " + esc(d.luogo) : ""}<br>
-        ${d.sezioni.length} ambienti, ${its.length} righe · imponibile <b>${eur(tot)}</b><br>
+        ${d.sezioni.length} ambienti, ${its.filter(i => i.qty).length} voci · imponibile <b>${eur(tot)}</b><br>
         <span class="muted">${known ? "Cliente già in rubrica." : "Cliente non in rubrica: te lo faccio creare dopo."}</span></div>`;
     } catch (e) { parsed = null; box.innerHTML = `<div class="msg err" style="margin-top:10px">${esc(e.message)}</div>`; }
   };

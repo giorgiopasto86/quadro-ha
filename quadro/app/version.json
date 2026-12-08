@@ -1,9 +1,9 @@
 {
- "version": 22,
- "notes": "Preventivi PDF: il PDF impaginato da Claude diventa il preventivo, salvato in Quadro sotto il cliente; si apre, si manda per mail o WhatsApp e se ne segna lo stato.",
+ "version": 23,
+ "notes": "Importa preventivo: una riga titolo per ogni ambiente (INGRESSO, SALA\u2026) con sotto le sue voci.",
  "sha256": {
-  "server.py": "392022d02df342e38c97b30ddb48ebb85e3d23f1ce9781b63a0f4e1b503672a5",
-  "index.html": "c24f9defc7fd76eb75ad269424668c8e4fe017643d62a5646964e23e90861263",
+  "server.py": "fd7c88c7d1cfd58f3db6f0e2bf990deea32cd667688d1c5e0db700bd46cabb6c",
+  "index.html": "1413d589a8e898d851273c71ff29956a8804d7f77ac99be4bda3df484ab9e46a",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
