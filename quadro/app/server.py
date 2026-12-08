@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 39
+VERSION = 40
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -950,7 +950,10 @@ def dico_firma_save(data):
 def inbox_import(conf, d):
     if isinstance(d, dict) and isinstance(d.get("mail"), dict):
         m = d["mail"]
-        mail_send(conf, {"to": m.get("to"), "cc": m.get("cc"), "subject": m.get("subject"), "body": m.get("body")})
+        body = str(m.get("body") or "")
+        if conf.get("mail_sign") and m.get("firma", True):
+            body = body.rstrip() + "\n\n" + conf["mail_sign"]
+        mail_send(conf, {"to": m.get("to"), "cc": m.get("cc"), "subject": m.get("subject"), "body": body})
         return {"type": "mail", "id": None, "number": "", "cliente": str(m.get("to") or ""), "net": 0, "client_created": False,
                 "subject": str(m.get("subject") or "")[:120]}
     if isinstance(d, dict) and isinstance(d.get("dico_firma"), dict):
