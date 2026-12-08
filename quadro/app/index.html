@@ -821,7 +821,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1391,7 +1391,7 @@ const DOC_TYPES = [
   {t:"invoice", label:"Fatture", one:"Fattura", pay:true},
   {t:"credit_note", label:"Note di credito", one:"Nota di credito", pay:true},
   {t:"quote", label:"Preventivi", one:"Preventivo"},
-  {t:"order", label:"Ordini clienti", one:"Ordine cliente"},
+  {t:"order", label:"Ordini clienti", one:"Ordine cliente", payList:true},
   {t:"delivery_note", label:"DDT", one:"DDT"},
   {t:"work_report", label:"Rapportini", one:"Rapportino"},
   {t:"supplier_order", label:"Ordini fornitori", one:"Ordine fornitore", supplier:true},
@@ -1767,6 +1767,9 @@ $("#edSave").onclick = async () => {
       const pmId = Number($("#edPayMethod").value); if (pmId) data.payment_method = { id: pmId };
       data.e_invoice = $("#edEi").value === "1";
       if (data.e_invoice) data.ei_data = { payment_method: $("#edEiPm").value };
+    }
+    if (t.pay || t.payList) {
+      // Fatture in Cloud vuole la rata anche negli ordini cliente: una sola rata pari al totale
       let due = localTotals(items).gross;
       try { const tt = (await api("POST", `${C()}/issued_documents/totals`, { data })).data; if (tt && tt.amount_due != null) due = r2(tt.amount_due); } catch (e) { if (e.status === 401 || e.status === 403) throw e; }
       const old = S.editDoc ? (S.editDoc.payments_list || []) : [];
@@ -1776,7 +1779,7 @@ $("#edSave").onclick = async () => {
         data.payments_list = old.map(p => { const o = { id:p.id, amount:r2(p.amount), due_date:p.due_date, status:p.status, paid_date: p.status === "paid" ? p.paid_date : null };
           if (p.payment_account && p.payment_account.id) o.payment_account = { id:p.payment_account.id }; if (p.payment_terms) o.payment_terms = p.payment_terms; return o; });
       } else {
-        data.payments_list = [{ amount: due, due_date: $("#edDue").value || data.date, status: "not_paid" }];
+        data.payments_list = [{ amount: due, due_date: (t.pay && $("#edDue").value) || data.date, status: "not_paid" }];
       }
     }
     if (S.editDoc && !await confirmBox("Salvare le modifiche?", `<p>Aggiorno ${esc(t.one.toLowerCase())} n. <b>${esc(S.editDoc.number ?? "")}${esc(S.editDoc.numeration || "")}</b> su Fatture in Cloud. Il numero resta lo stesso.</p>`)) return;

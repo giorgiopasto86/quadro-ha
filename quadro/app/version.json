@@ -1,9 +1,9 @@
 {
- "version": 28,
- "notes": "Le richieste di conferma (es. Elimina) ora compaiono davanti alla finestra del documento.",
+ "version": 29,
+ "notes": "Corretto il salvataggio degli ordini cliente (\u00abIl totale dei pagamenti non corrisponde\u00bb).",
  "sha256": {
-  "server.py": "92e776b9f197238e74779853ceae02db0f3a86c62cf80a6446374c25f6e7796b",
-  "index.html": "647e83f4b08deebc3064fbf2071b44223f6f19337ebf5f98f031545cca39303e",
+  "server.py": "a536a73e97dadd60b3af0eca8e8656b12588b18e1c5a425604b26774ea2778b0",
+  "index.html": "74f5af1551b768935106e1ed94b78921e7d27f337edf131a106774cb1b33cb43",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
