@@ -505,6 +505,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   .btn:disabled{opacity:.6}
   .tag{font-size:12.5px;padding:2px 9px}
 }
+body:not(.in-ha) .haonly{display:none!important}
 </style>
 </head>
 <body>
@@ -528,6 +529,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
     <button data-tab="doc" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
     <button data-tab="cli" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span class="nl">Clienti</span></button>
     <div class="nfill"></div>
+    <button type="button" class="more haonly goCasa"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span class="nl">Casa Pastorelli</span></button>
     <button type="button" class="more" data-href="https://www.pgeimpianti.it"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span class="nl">Sito internet</span></button>
     <button type="button" class="more" data-href="https://www.instagram.com/pgeimpiantielettrici/"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg><span class="nl">Instagram</span></button>
     <button data-tab="set" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span class="nl">Impostazioni</span></button>
@@ -553,7 +555,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   <section id="tab-home">
     <div class="hd">
       <div><h1 id="hHello">Buongiorno</h1><p id="hDate"></p></div>
-      <div style="display:flex;gap:8px"><button class="hd-reload" id="hSearch" aria-label="Cerca in Quadro"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="hd-reload" id="hReload" aria-label="Aggiorna">↻</button></div>
+      <div style="display:flex;gap:8px"><button class="hd-reload haonly goCasa" id="hCasa" aria-label="Vai a Casa Pastorelli" title="Casa Pastorelli"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg></button><button class="hd-reload" id="hSearch" aria-label="Cerca in Quadro"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="hd-reload" id="hReload" aria-label="Aggiorna">↻</button></div>
     </div>
     <div class="quadro" id="hPanel" aria-label="Situazione di oggi">
       <button class="mod" data-go="ag"><i class="led" id="ledAg"></i><span class="mod-n" id="nAg">–</span><span class="mod-l">Appuntamenti oggi</span><span class="mod-s" id="sAg"></span></button>
@@ -1040,7 +1042,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 51;
+const APP_VERSION = 52;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1150,9 +1152,9 @@ try { window.top.addEventListener("resize", fitNav); if (window.top.visualViewpo
 [300, 1000, 2500, 5000].forEach(ms => setTimeout(fitNav, ms));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { fitNav(); setTimeout(fitNav, 500); } });
 $("#navMore").onclick = () => {
-  const items = [...document.querySelectorAll("#nav button.more")];
-  const close = sheet("Altre sezioni", `<div class="more-grid">${items.map(b => b.dataset.href ? `<button type="button" data-mh="${esc(b.dataset.href)}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : `<button type="button" data-mt="${b.dataset.tab}" class="${b.classList.contains("on") ? "on" : ""}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>`).join("")}</div>`, [{label:"Chiudi"}]);
-  $("#shBody").onclick = e => { const h = e.target.closest("[data-mh]"); if (h) { window.open(h.dataset.mh, "_blank", "noopener"); return; }
+  const items = [...document.querySelectorAll("#nav button.more")].filter(b => !b.classList.contains("haonly") || document.body.classList.contains("in-ha"));
+  const close = sheet("Altre sezioni", `<div class="more-grid">${items.map(b => b.classList.contains("goCasa") ? `<button type="button" data-mc="1">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : b.dataset.href ? `<button type="button" data-mh="${esc(b.dataset.href)}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : `<button type="button" data-mt="${b.dataset.tab}" class="${b.classList.contains("on") ? "on" : ""}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>`).join("")}</div>`, [{label:"Chiudi"}]);
+  $("#shBody").onclick = e => { if (e.target.closest("[data-mc]")) { close(); goCasa(); return; } const h = e.target.closest("[data-mh]"); if (h) { window.open(h.dataset.mh, "_blank", "noopener"); return; }
     const x = e.target.closest("[data-mt]"); if (x) { close(); setTab(x.dataset.mt); } };
 };
 function renderMonth(){ const [y,m] = S.month.split("-").map(Number); $("#mLabel").textContent = `${MESI[m-1]} ${y}`; }
@@ -2287,6 +2289,16 @@ $("#rSave").onclick = async () => {
 
 // ---------- avvio ----------
 document.querySelectorAll("#nav button[data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+function goCasa(){
+  try {
+    const t = window.top;
+    t.history.pushState(null, "", "/lovelace");
+    t.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  } catch (e) {
+    try { window.top.location.href = "/lovelace"; } catch (e2) { location.href = "/lovelace"; }
+  }
+}
+document.querySelectorAll(".goCasa").forEach(b => b.addEventListener("click", goCasa));
 document.querySelectorAll("#nav button[data-href]").forEach(b => b.onclick = () => window.open(b.dataset.href, "_blank", "noopener"));
 $("#mPrev").onclick = () => { S.month = shiftMonth(S.month, -1); S.sel.clear(); refresh(); };
 $("#mNext").onclick = () => { S.month = shiftMonth(S.month, 1); S.sel.clear(); refresh(); };
