@@ -96,6 +96,16 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .loading{padding:28px;text-align:center;color:var(--muted)}
 .hidden{display:none!important}
 .rate-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:6px}
+.hq{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;-webkit-overflow-scrolling:touch}
+.hq .btn{white-space:nowrap;flex:none;padding:9px 14px;border-radius:20px}
+.hm-line{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line)}
+.hm-line:last-child{border-bottom:0}
+.hm-line b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hm-line.bad b{color:var(--bad)} .hm-line.in b{color:var(--green)}
+.hmail{padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.hmail:last-child{border-bottom:0}
+.hmail .f{font-weight:650;font-size:14.5px}
+.hmail .s{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:8px 10px 12px}
 .cal .dw{font-size:11.5px;color:var(--muted);text-align:center;padding:4px 0;text-transform:uppercase}
 .cal button{border:0;background:none;font:inherit;font-size:15px;padding:7px 0 9px;border-radius:10px;cursor:pointer;position:relative;color:var(--ink)}
@@ -265,6 +275,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
     <button data-tab="memo">Promemoria<span class="badge hidden" id="memoBadge"></span></button>
     <button data-tab="ag">Agenda<span class="badge hidden" id="agBadge"></span></button>
     <button data-tab="mail">Posta<span class="badge hidden" id="mailBadge"></span></button>
+    <button data-tab="cassa">Cassa</button>
     <button data-tab="fat">Fatturato</button>
     <button data-tab="scad">Scadenzario</button>
     <button data-tab="acq">Fatture di acquisto</button>
@@ -291,7 +302,24 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
   <!-- HOME -->
   <section id="tab-home">
-    <div class="bar"><h2 style="margin:0;font-size:20px;text-transform:none" id="homeHello">Situazione</h2><span class="spacer"></span><button class="btn" id="homeReload">Aggiorna</button></div>
+    <div class="bar"><h2 style="margin:0;font-size:20px;text-transform:none" id="hHello">Buongiorno</h2><span class="spacer"></span><button class="btn" id="hReload">Aggiorna</button></div>
+    <div class="hq" id="hQuick">
+      <button class="btn" data-q="ag">📅 Appuntamento</button>
+      <button class="btn" data-q="memo">📝 Promemoria</button>
+      <button class="btn" data-q="dico">📋 Nuova DiCo</button>
+      <button class="btn" data-q="fatt">🧾 Nuova fattura</button>
+      <button class="btn" data-q="mail">✉️ Scrivi mail</button>
+    </div>
+    <div class="home">
+      <div class="card"><h2>📅 Appuntamenti<span class="spacer"></span><button class="btn small" data-go="ag">Agenda ›</button></h2><div id="hAg"><div class="loading">Carico…</div></div></div>
+      <div class="card"><h2>📝 Da fare <span class="count" id="hMemoCnt"></span><span class="spacer"></span><button class="btn small" data-go="memo">Tutti ›</button></h2><div id="hMemo"><div class="loading">Carico…</div></div></div>
+      <div class="card"><h2>💶 Soldi<span class="spacer"></span><button class="btn small" data-go="cassa">Cassa ›</button></h2><div id="hMoney"><div class="loading">Carico…</div></div></div>
+      <div class="card"><h2>✉️ Posta <span class="count" id="hMailCnt"></span><span class="spacer"></span><button class="btn small" data-go="mail">Apri ›</button></h2><div id="hMail"><div class="loading">Carico…</div></div></div>
+    </div>
+  </section>
+
+  <section id="tab-cassa" class="hidden">
+    <div class="bar"><h2 style="margin:0;font-size:20px;text-transform:none" id="homeHello">Cassa</h2><span class="spacer"></span><button class="btn" id="homeReload">Aggiorna</button></div>
     <div class="kpis" id="homeKpis"></div>
     <div id="homeMsg"></div>
     <div class="home">
@@ -714,7 +742,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -799,14 +827,15 @@ function setTab(t){
   const navT = (t === "rap" || t === "dico") ? "doc" : t;
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","memo","ag","mail","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag"].includes(t));
+  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa"].includes(t));
   refresh();
 }
 function renderMonth(){ const [y,m] = S.month.split("-").map(Number); $("#mLabel").textContent = `${MESI[m-1]} ${y}`; }
 async function refresh(force){
   renderMonth();
   if (S.tab === "set") renderMailSettings();
+  if (S.tab === "home") { try { await renderToday(force); } catch (e) { toast(e.message, true); } return; }
   if (S.tab === "ag") { try { await renderAg(force); } catch (e) { showMsg("#agMsg", esc(e.message)); } return; }
   if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
@@ -814,7 +843,7 @@ async function refresh(force){
   if (!S.conf.has_token || !S.conf.company_id) { if (S.tab !== "set") { setTab("set"); } else renderSettings(); return; }
   try {
     if (!S.accounts.length) await loadAccounts();
-    if (S.tab === "home") await renderHome(force);
+    if (S.tab === "cassa") await renderHome(force);
     else if (S.tab === "fat") await renderFat(force);
     else if (S.tab === "scad") await renderScad(force);
     else if (S.tab === "acq") await renderAcq();
@@ -2220,6 +2249,85 @@ async function dicoOpen(id){
 }
 
 
+// ----- home: la giornata -----
+function memoRowHome(x){
+  return memoRow(x).replace('<div class="tx">', `<div class="tx"><span class="muted" style="font-size:13px">${x.group === "ufficio" ? "🗂️" : "🔨"}</span> `);
+}
+async function renderToday(force){
+  const h = new Date().getHours();
+  $("#hHello").textContent = (h < 13 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera") + " · " + new Date().toLocaleDateString("it-IT", {weekday:"long", day:"numeric", month:"long"});
+  const t = todayIso(); const tmd = new Date(); tmd.setDate(tmd.getDate() + 1);
+  const tm = `${tmd.getFullYear()}-${String(tmd.getMonth()+1).padStart(2,"0")}-${String(tmd.getDate()).padStart(2,"0")}`;
+  const jobs = [];
+  jobs.push((async () => {
+    if (!A.items || force) await agLoad();
+    const nowHm = new Date().toTimeString().slice(0,5);
+    let html = "";
+    for (const d of [t, tm]) {
+      const rows = A.items.filter(x => x.date === d).sort(agSort);
+      html += `<div class="ag-day">${d === t ? "Oggi" : "Domani"}</div>` + (rows.length ? rows.map(x => agRow(x, d === t && x.time && x.time < nowHm)).join("") : `<div class="muted" style="padding:10px 16px">Niente.</div>`);
+    }
+    const next = A.items.filter(x => x.date > tm).sort(agSort)[0];
+    if (next) html += `<div class="muted" style="padding:10px 16px;font-size:13.5px">Poi: ${esc(agDayLabel(next.date))}${next.time ? " alle " + esc(next.time) : ""} · ${esc(next.text)}</div>`;
+    $("#hAg").innerHTML = html;
+  })().catch(e => { $("#hAg").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
+  jobs.push((async () => {
+    if (!M.items || force) await memoLoad();
+    const open = M.items.filter(x => !x.done);
+    const pri = x => (x.date && x.date <= t) ? 0 : x.date ? 1 : 2;
+    open.sort((a, b) => pri(a) - pri(b) || memoSort(a, b));
+    $("#hMemoCnt").textContent = open.length || "";
+    $("#hMemo").innerHTML = open.length ? open.slice(0, 8).map(memoRowHome).join("") + (open.length > 8 ? `<div class="muted" style="padding:10px 16px;font-size:13.5px">e altri ${open.length - 8}…</div>` : "")
+      : `<div class="empty">Tutto fatto 👍</div>`;
+  })().catch(e => { $("#hMemo").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
+  jobs.push((async () => {
+    if (!S.conf.has_token || !S.conf.company_id) { $("#hMoney").innerHTML = `<div class="empty">Collega Fatture in Cloud in Impostazioni.</div>`; return; }
+    if (!S.accounts.length) await loadAccounts().catch(() => {});
+    const sum = a => a.reduce((s, r) => s + r.amount, 0);
+    const in7 = new Date(); in7.setDate(in7.getDate() + 7); const w = iso(in7);
+    const [rr, pr] = await Promise.allSettled([loadReceivables(force), loadDocs(force)]);
+    let html = "";
+    if (rr.status === "fulfilled") {
+      const late = rr.value.filter(r => r.due < t), soon = rr.value.filter(r => r.due >= t && r.due <= w);
+      html += `<div class="hm-line ${late.length ? "bad" : ""}"><span>Clienti in ritardo <span class="muted">(${late.length})</span></span><b>${eur(sum(late))}</b></div>`;
+      html += `<div class="hm-line in"><span>Da incassare entro 7 giorni <span class="muted">(${soon.length})</span></span><b>${eur(sum(soon))}</b></div>`;
+    }
+    if (pr.status === "fulfilled") {
+      const rows = installments(pr.value).filter(r => !["paid","reversed"].includes(r.status));
+      const lateP = rows.filter(r => r.due < t), soonP = rows.filter(r => r.due >= t && r.due <= w);
+      if (lateP.length) html += `<div class="hm-line bad"><span>Fornitori arretrati <span class="muted">(${lateP.length})</span></span><b>${eur(sum(lateP))}</b></div>`;
+      html += `<div class="hm-line"><span>Da pagare entro 7 giorni <span class="muted">(${soonP.length})</span></span><b>${eur(sum(soonP))}</b></div>`;
+    }
+    $("#hMoney").innerHTML = html || `<div class="empty">Non riesco a leggere Fatture in Cloud.</div>`;
+  })().catch(e => { $("#hMoney").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
+  jobs.push((async () => {
+    if (!mailReady()) { $("#hMail").innerHTML = `<div class="empty">Casella non collegata.</div>`; $("#hMailCnt").textContent = ""; return; }
+    const j = await mailApi("GET", "list?folder=INBOX&q=");
+    setBadge(j.unseen);
+    $("#hMailCnt").textContent = j.unseen ? `${j.unseen} da leggere` : "";
+    const rows = (j.rows || []).filter(m => !m.seen).slice(0, 4);
+    $("#hMail").innerHTML = rows.length ? rows.map(m => `<div class="hmail" data-uid="${m.uid}"><div class="f">${esc(mailName(m.from))}</div><div class="s">${esc(m.subject)}</div></div>`).join("")
+      : `<div class="empty">Nessuna mail da leggere.</div>`;
+  })().catch(e => { $("#hMail").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
+  await Promise.all(jobs);
+}
+$("#hReload").onclick = () => { S.accounts = []; refresh(true); };
+$("#tab-home").addEventListener("change", e => memoToggle(e, renderToday));
+$("#tab-home").addEventListener("click", async e => {
+  const go = e.target.closest("[data-go]"); if (go) return setTab(go.dataset.go);
+  const ag = e.target.closest("[data-ag]"); if (ag) { const x = A.items.find(i => i.id === ag.dataset.ag); if (x) agEdit(x); return; }
+  const mt = e.target.closest("#hMemo .tx"); if (mt) { const x = M.items.find(i => i.id === mt.closest("[data-id]").dataset.id); if (x) memoEdit(x); return; }
+  const ml = e.target.closest("[data-uid]"); if (ml) { setTab("mail"); setTimeout(() => openMail(Number(ml.dataset.uid)).catch(() => {}), 300); return; }
+  const q = e.target.closest("[data-q]"); if (!q) return;
+  try {
+    if (q.dataset.q === "ag") { if (!A.items) await agLoad(); agEdit({id: "", text: "", date: todayIso(), time: "", place: "", note: "", avviso: 60}); }
+    else if (q.dataset.q === "memo") { setTab("memo"); setTimeout(() => $("#memoText").focus(), 300); }
+    else if (q.dataset.q === "dico") { S.dico.cur = null; setTab("dico"); setTimeout(() => dicoEdit(dicoNew()), 300); }
+    else if (q.dataset.q === "fatt") { S.docType = "invoice"; setTab("doc"); setTimeout(() => openEditor({ type: "invoice" }, null, null).catch(err => toast(err.message, true)), 400); }
+    else if (q.dataset.q === "mail") { if (!mailReady()) return setTab("set"); composeMail("new"); }
+  } catch (err) { toast(err.message, true); }
+});
+
 // ----- agenda -----
 const AG_AVV = [[0,"Nessun avviso"],[15,"15 minuti prima"],[30,"30 minuti prima"],[60,"1 ora prima"],[120,"2 ore prima"],[1440,"Il giorno prima"]];
 const GIORNI = ["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"];
@@ -2232,7 +2340,7 @@ async function agLoad(){
 async function agSave(){
   const r = await fetch("api/agenda", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: A.items})});
   const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.error || "Non salvato", true); return false; }
-  A.items = j.data; agBadge(); return true;
+  A.items = j.data; agBadge(); if (S.tab === "home") setTimeout(renderToday, 50); return true;
 }
 function agBadge(){
   const n = (A.items || []).filter(x => x.date === todayIso()).length;
@@ -2316,7 +2424,7 @@ async function memoLoad(){
 async function memoSave(){
   const r = await fetch("api/memo", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: M.items})});
   const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.error || "Non salvato", true); return; }
-  M.items = j.data; memoBadge();
+  M.items = j.data; memoBadge(); if (S.tab === "home") setTimeout(renderToday, 50);
 }
 function memoBadge(){
   const n = (M.items || []).filter(x => !x.done).length;
@@ -2370,12 +2478,14 @@ $("#memoClear").onclick = async () => {
   if (!await confirmBox("Svuotare i fatti?", "<p>Le voci già fatte vengono cancellate. Non si può annullare.</p>")) return;
   M.items = M.items.filter(x => !x.done); await memoSave(); renderMemo();
 };
-$("#tab-memo").addEventListener("change", async e => {
+async function memoToggle(e, after){
   if (e.target.type !== "checkbox") return;
-  const id = e.target.closest("[data-id]").dataset.id; const x = M.items.find(i => i.id === id); if (!x) return;
+  const row = e.target.closest("[data-id]"); if (!row) return;
+  const x = M.items.find(i => i.id === row.dataset.id); if (!x) return;
   x.done = e.target.checked; x.done_at = x.done ? new Date().toISOString().slice(0,19) : "";
-  await memoSave(); setTimeout(renderMemo, 250);
-});
+  await memoSave(); setTimeout(after, 250);
+}
+$("#tab-memo").addEventListener("change", e => memoToggle(e, renderMemo));
 $("#tab-memo").addEventListener("click", e => {
   const tx = e.target.closest(".tx"); if (!tx) return;
   const x = M.items.find(i => i.id === tx.closest("[data-id]").dataset.id); if (x) memoEdit(x);
@@ -2997,7 +3107,7 @@ function splitByMonth(rows, kind){
 async function renderHome(force){
   showMsg("#homeMsg", "");
   const h = new Date().getHours();
-  $("#homeHello").textContent = (h < 13 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera") + " · " + new Date().toLocaleDateString("it-IT", {weekday:"long", day:"numeric", month:"long"});
+  $("#homeHello").textContent = "Cassa";
   if (force) S.recv = null;
   const [recvR, payR] = await Promise.allSettled([loadReceivables(force), loadDocs(force)]);
   const sum = a => a.reduce((s, r) => s + r.amount, 0);

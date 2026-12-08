@@ -1,9 +1,9 @@
 {
- "version": 16,
- "notes": "Nuova Agenda appuntamenti con avvisi sull'iPhone.",
+ "version": 17,
+ "notes": "Nuova Home con la giornata; la vecchia Home ora si chiama Cassa.",
  "sha256": {
-  "server.py": "e563d5189be53fec195212698f22bd4165351de7f0682406b3a50de032b9f3f1",
-  "index.html": "50213c4fd9eaa6d91de96799379bdd8f8ad4e9aa57f624814f06fd75cd010ea4",
+  "server.py": "871fc542e947e0000e93aebf82b32eb90898419681e0ddadffee844e58f5a300",
+  "index.html": "d1bb33be344b02a0bafb0c902fa556fd11d8916f0f60d7b18bc322300e13700a",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
