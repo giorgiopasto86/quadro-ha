@@ -403,6 +403,19 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .doc-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
 .doc-tools .memo-seg{flex:none}.doc-tools .memo-seg button{padding:7px 14px}
 .doc-tools input{flex:1;min-width:180px;font:inherit;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+
+/* ricerca unica */
+.nsearch{display:none!important}
+@media (min-width:901px){.nsearch{display:flex!important;align-items:center;gap:10px;margin:0 0 6px;padding:9px 12px;border:1px solid var(--line)!important;border-radius:10px;background:var(--bg)!important;color:var(--muted)!important;font-weight:500}.nsearch kbd{margin-left:auto;font:600 11px Inter,sans-serif;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px}}
+#hSearch{display:grid;place-items:center}#hSearch .ni{width:19px;height:19px}
+@media (min-width:901px){#hSearch{display:none}}
+.gs-in{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+.gs-g{margin-top:16px}
+.gs-g h4{margin:0 0 6px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.gs-r{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:var(--ink);cursor:pointer}
+.gs-r:hover{background:var(--bg)}
+.gs-r .t{flex:1;min-width:0}.gs-r .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gs-r .t span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gs-r .v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .more-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
 .more-grid button .ni{width:24px;height:24px;color:var(--brand)}
@@ -429,6 +442,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <header>
   <h1><img src="logo.png" alt="PGE Impianti Elettrici" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PGE',style:'font-size:22px;line-height:38px;color:#c4161c'}))"><span class="appname">Quadro</span></h1>
   <nav id="nav" aria-label="Sezioni">
+    <button type="button" id="navSearch" class="nsearch"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="nl">Cerca…</span><kbd>⌘K</kbd></button>
     <div class="ngrp">Oggi</div>
     <button data-tab="home" class="on"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span class="nl">Home</span></button>
     <button data-tab="ag"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="nl">Agenda</span><span class="badge hidden" id="agBadge"></span></button>
@@ -469,7 +483,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   <section id="tab-home">
     <div class="hd">
       <div><h1 id="hHello">Buongiorno</h1><p id="hDate"></p></div>
-      <button class="hd-reload" id="hReload" aria-label="Aggiorna">↻</button>
+      <div style="display:flex;gap:8px"><button class="hd-reload" id="hSearch" aria-label="Cerca in Quadro"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="hd-reload" id="hReload" aria-label="Aggiorna">↻</button></div>
     </div>
     <div class="quadro" id="hPanel" aria-label="Situazione di oggi">
       <button class="mod" data-go="ag"><i class="led" id="ledAg"></i><span class="mod-n" id="nAg">–</span><span class="mod-l">Appuntamenti oggi</span><span class="mod-s" id="sAg"></span></button>
@@ -948,7 +962,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 47;
+const APP_VERSION = 48;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -3227,6 +3241,72 @@ async function dicoShare(d){
   const url = URL.createObjectURL(f), a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
   toast("PDF scaricato: trascinalo nella chat di WhatsApp.");
 }
+// ---------- RICERCA UNICA ----------
+S.gs = { docs:null, at:0 };
+const gsNorm = v => String(v || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+async function gsDocs(){
+  if (S.gs.docs && Date.now() - S.gs.at < 10 * 60000) return S.gs.docs;
+  const y = Number(todayIso().slice(0, 4)) - 1;
+  const types = ["invoice","credit_note","quote","order","delivery_note","work_report","proforma"];
+  const res = await Promise.all(types.map(t => listTry(`${C()}/issued_documents`, {type:t, q:`date >= '${y}-01-01'`, sort:"-date", fields:"id,type,number,numeration,date,entity,visible_subject,amount_gross"})
+    .then(a => a.map(d => ({...d, type: d.type || t}))).catch(() => [])));
+  S.gs.docs = res.flat().sort((a, b) => (b.date || "").localeCompare(a.date || "")); S.gs.at = Date.now();
+  return S.gs.docs;
+}
+async function gsRun(q){
+  const n = gsNorm(q.trim()); if (n.length < 2) return null;
+  const has = v => gsNorm(v).includes(n);
+  const out = {};
+  const jobs = [
+    (async () => { await loadRef(); out.cli = (S.ref.clients || []).filter(c => has(c.name) || has(c.vat_number) || has(c.tax_code)).slice(0, 8); })(),
+    (async () => { if (!S.conf.has_token) return; out.doc = (await gsDocs()).filter(d => has(d.entity && d.entity.name) || has(`${d.number ?? ""}${d.numeration || ""}`) || has(d.visible_subject)).slice(0, 12); })(),
+    (async () => { if (!mailReady()) return; const j = await mailApi("GET", `list?folder=INBOX&q=${encodeURIComponent(q.trim())}`); out.mail = (j.rows || j.messages || j.data || []).slice(0, 8); })(),
+    (async () => { const l = await dicoApi("GET", ""); out.dico = (l || []).filter(d => has(d.committente) || has(d.via) || has(d.comune) || has(d.descrizione)).slice(0, 6); })(),
+    (async () => { if (!A.items) await agLoad(); out.ag = (A.items || []).filter(x => has(x.text) || has(x.place)).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 6); })(),
+    (async () => { if (!M.items) await memoLoad(); out.memo = (M.items || []).filter(x => has(x.text)).slice(0, 6); })(),
+  ];
+  await Promise.all(jobs.map(p => p.catch(() => {})));
+  return out;
+}
+function gsDraw(out, q){
+  const box = $("#gsRes"); if (!box) return;
+  if (!out) { box.innerHTML = `<p class="muted" style="margin:14px 2px 0">Scrivi almeno due lettere: cerco tra clienti, documenti, posta, DiCo, agenda e promemoria.</p>`; return; }
+  const row = (k, t, sub, v) => `<button type="button" class="gs-r" data-gs="${esc(k)}"><span class="t"><b>${esc(t)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>${v ? `<span class="v">${esc(v)}</span>` : ""}</button>`;
+  const g = (title, list, fn) => list && list.length ? `<div class="gs-g"><h4>${title} · ${list.length}</h4>${list.map(fn).join("")}</div>` : "";
+  const html = g("Clienti", out.cli, c => row("cli:" + c.id, c.name, c.vat_number ? "P.IVA " + c.vat_number : ""))
+    + g("Documenti", out.doc, d => row("doc:" + d.id, (d.entity && d.entity.name) || "—", `${DT(d.type).one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)}${d.visible_subject ? " · " + d.visible_subject : ""}`, d.amount_gross != null ? eur(d.amount_gross) : ""))
+    + g("Posta", out.mail, m => { const f = (m.from || [])[0] || {}; const who = typeof f === "string" ? f : (f.name || f.email || f[0] || f[1] || "");
+        return row("mail:" + m.uid, m.subject || "(senza oggetto)", `${who}${m.date ? " · " + dIt(String(m.date).slice(0, 10)) : ""}`); })
+    + g("DiCo", out.dico, d => row("dico:" + d.id, d.committente || "DiCo", [d.via, d.comune, d.data ? dIt(d.data) : ""].filter(Boolean).join(" · ")))
+    + g("Agenda", out.ag, x => row("ag:" + x.id, x.text, [x.date ? dIt(x.date) : "", x.time || ""].filter(Boolean).join(" ")))
+    + g("Promemoria", out.memo, x => row("memo:" + x.id, x.text, x.done ? "fatto" : ""));
+  box.innerHTML = html || `<p class="muted" style="margin:14px 2px 0">Niente trovato per «${esc(q)}».</p>`;
+}
+function openSearch(){
+  let timer = null, seq = 0;
+  const close = sheet("Cerca in Quadro", `<input type="search" class="gs-in" id="gsQ" placeholder="Cliente, numero, via, oggetto…" autocomplete="off" aria-label="Cerca"><div id="gsRes"></div>`, [{label:"Chiudi"}]);
+  gsDraw(null, "");
+  const inp = $("#gsQ"); setTimeout(() => inp.focus(), 50);
+  inp.oninput = () => { clearTimeout(timer); const q = inp.value, my = ++seq;
+    if (gsNorm(q.trim()).length < 2) return gsDraw(null, q);
+    $("#gsRes").innerHTML = `<div class="loading">Cerco…</div>`;
+    timer = setTimeout(async () => { const out = await gsRun(q); if (my === seq) gsDraw(out, q); }, 300); };
+  $("#shBody").onclick = e => {
+    const r = e.target.closest("[data-gs]"); if (!r) return;
+    const [k, id] = r.dataset.gs.split(/:(.*)/s); close();
+    setTimeout(() => {
+      if (k === "cli") { setTab("cli"); openClient(Number(id)).catch(err => toast(err.message, true)); }
+      else if (k === "doc") openDoc(Number(id)).catch(err => toast(err.message, true));
+      else if (k === "mail") { S.mail.folder = "INBOX"; S.mail.q = ""; setTab("mail"); setTimeout(() => openMail(Number(id)).catch(err => toast(err.message, true)), 600); }
+      else if (k === "dico") dicoOpen(id).catch(err => toast(err.message, true));
+      else if (k === "ag") { const x = (A.items || []).find(i => String(i.id) === id); if (x) agEdit(x); }
+      else if (k === "memo") { const x = (M.items || []).find(i => String(i.id) === id); if (x) memoEdit(x); }
+    }, 250);
+  };
+}
+$("#navSearch").onclick = openSearch;
+$("#hSearch").onclick = openSearch;
+document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); } });
 // ---------- FATTURATO ----------
 S.fat = {};
 async function listTry(path, params){
@@ -3378,10 +3458,14 @@ async function openClient(id){
   const open = []; for (const d of docs.filter(d => d.type === "invoice")) for (const p of (d.payments_list || [])) if (!["paid","reversed"].includes(p.status)) open.push({due:p.due_date, amount:r2(p.amount)});
   const due = r2(open.reduce((s, p) => s + p.amount, 0)), late = r2(open.filter(p => p.due && p.due < today).reduce((s, p) => s + p.amount, 0));
   const quotes = docs.filter(d => d.type === "quote" && (d.date || "").startsWith(y));
+  const fis = docs.filter(d => d.type === "invoice" || d.type === "credit_note"), sg = d => d.type === "credit_note" ? -1 : 1;
+  const netAll = r2(fis.reduce((s, d) => s + sg(d) * r2(d.amount_net), 0)), grossAll = r2(fis.reduce((s, d) => s + sg(d) * r2(d.amount_gross), 0));
+  const nInv = fis.filter(d => d.type === "invoice").length, firstY = fis.length ? fis.map(d => d.date || "").filter(Boolean).sort()[0].slice(0, 4) : "";
   $("#cliKpis").innerHTML = `
     <div class="kpi in"><small>Ti deve</small><b>${eur(due)}</b><div class="muted" style="font-size:13px">${open.length} scadenze aperte</div></div>
     <div class="kpi ${late ? "warn" : "in"}"><small>Di cui scaduto</small><b>${eur(late)}</b></div>
     <div class="kpi"><small>Fatturato ${y} (senza IVA)</small><b>${eur(net(y))}</b><div class="muted" style="font-size:13px">${py}: ${eur(net(py))}</div></div>
+    <div class="kpi in"><small>Fatturato totale (senza IVA)</small><b>${eur(netAll)}</b><div class="muted" style="font-size:13px">${firstY ? "dal " + firstY + " · " : ""}${nInv} fatture · IVA incl. ${eur(grossAll)}</div></div>
     <div class="kpi"><small>Preventivi ${y}</small><b>${quotes.length}</b><div class="muted" style="font-size:13px">per ${eur(r2(quotes.reduce((s, d) => s + r2(d.amount_net), 0)))}</div></div>`;
   renderCliDocs();
 }
