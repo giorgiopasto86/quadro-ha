@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 38
+VERSION = 39
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -948,6 +948,11 @@ def dico_firma_save(data):
 
 
 def inbox_import(conf, d):
+    if isinstance(d, dict) and isinstance(d.get("mail"), dict):
+        m = d["mail"]
+        mail_send(conf, {"to": m.get("to"), "cc": m.get("cc"), "subject": m.get("subject"), "body": m.get("body")})
+        return {"type": "mail", "id": None, "number": "", "cliente": str(m.get("to") or ""), "net": 0, "client_created": False,
+                "subject": str(m.get("subject") or "")[:120]}
     if isinstance(d, dict) and isinstance(d.get("dico_firma"), dict):
         dico_firma_save(d["dico_firma"])
         return {"type": "dico_firma", "id": None, "number": "", "cliente": "Timbro e firma DiCo", "net": 0, "client_created": False}
@@ -1022,7 +1027,9 @@ def inbox_tick(conf):
                 dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/fatti/{f['name']}", "autorename": True})
             except Exception:
                 dbx_call(conf, "files/delete_v2", {"path": f["path_lower"]})
-            if r["type"] == "dico_firma":
+            if r["type"] == "mail":
+                notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}")
+            elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.")
             else:
                 label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"

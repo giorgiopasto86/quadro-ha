@@ -1,9 +1,9 @@
 {
- "version": 38,
- "notes": "WhatsApp manda sempre il PDF del documento, non il link.",
+ "version": 39,
+ "notes": "La casella da Claude pu\u00f2 anche mandare mail dalla posta PGE.",
  "sha256": {
-  "server.py": "1d08c20c343bdf04e63cac476b087879fe86b89c94d7d5a2f39660271eaa1f01",
-  "index.html": "59815a5285a1a4ff5c06e7ec06b49b74f2e8cd17176413604021e8a761c083a7",
+  "server.py": "8cf6704a3a636db632c4a27ba86cf2e230a711c5abe261030b9b7a6838ccfb1b",
+  "index.html": "beba224ac9b20dcef6102af9b1b5076504d7860d738524ac0d8748e91db860e6",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
