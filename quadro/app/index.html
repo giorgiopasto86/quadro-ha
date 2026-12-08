@@ -400,6 +400,9 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   .mod .led{margin-bottom:2px}
   .hd{margin-bottom:12px}
 }
+.doc-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.doc-tools .memo-seg{flex:none}.doc-tools .memo-seg button{padding:7px 14px}
+.doc-tools input{flex:1;min-width:180px;font:inherit;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
 .more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .more-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
 .more-grid button .ni{width:24px;height:24px;color:var(--brand)}
@@ -638,6 +641,10 @@ nav button{display:inline-flex;align-items:center;gap:7px}
     </div>
     <div class="card">
       <h2><span id="docListTitle">Documenti del mese</span> <span class="count" id="docCount"></span></h2>
+      <div class="doc-tools">
+        <div class="memo-seg" role="group" aria-label="Periodo"><button type="button" data-dp="m" class="on">Mese</button><button type="button" data-dp="y">Anno</button></div>
+        <input type="search" id="docSearch" placeholder="Cerca cliente, numero o oggetto" aria-label="Cerca nei documenti">
+      </div>
       <div id="docTable"><div class="loading">Carico…</div></div>
     </div>
   </section>
@@ -939,7 +946,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 45;
+const APP_VERSION = 46;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1683,23 +1690,34 @@ function docStatus(d){
   if (d.attachment_url) out.push(`<span class="tag">📎</span>`);
   return out.join(" ");
 }
+S.docPeriod = "m";
 async function renderDocs(){
   showMsg("#docMsg", "");
   $("#docTypes").innerHTML = DOC_TYPES.map(x => `<button class="chip ${x.t === S.docType ? "on" : ""}" data-dt="${x.t}">${x.label}</button>`).join("");
-  $("#docListTitle").textContent = `${DT(S.docType).label} del mese`;
+  document.querySelectorAll("[data-dp]").forEach(b => b.classList.toggle("on", b.dataset.dp === S.docPeriod));
+  const y = S.month.slice(0, 4);
+  $("#docListTitle").textContent = S.docPeriod === "y" ? `${DT(S.docType).label} del ${y}` : `${DT(S.docType).label} del mese`;
   $("#docTable").innerHTML = `<div class="loading">Carico…</div>`;
-  const [from, to] = monthRange(S.month);
+  const [from, to] = S.docPeriod === "y" ? [`${y}-01-01`, `${y}-12-31`] : monthRange(S.month);
   loadRef().catch(() => {});
-  const docs = await listAll(`${C()}/issued_documents`, {type:S.docType, fieldset:"detailed", q:`date >= '${from}' and date <= '${to}'`, sort:"-date"});
-  S.docList = docs;
+  S.docList = await listAll(`${C()}/issued_documents`, {type:S.docType, fieldset:"detailed", q:`date >= '${from}' and date <= '${to}'`, sort:"-date"});
+  drawDocs();
+}
+function drawDocs(){
+  const q = ($("#docSearch").value || "").trim().toLowerCase();
+  const all = S.docList || [];
+  const docs = !q ? all : all.filter(d => [d.entity && d.entity.name, `${d.number ?? ""}${d.numeration || ""}`, d.visible_subject, d.subject].some(v => String(v || "").toLowerCase().includes(q)));
   const tot = docs.reduce((s, d) => s + r2(d.amount_gross), 0);
-  $("#docCount").textContent = docs.length ? `· ${docs.length} · ${eur(tot)}` : "";
-  $("#docTable").innerHTML = !docs.length ? `<div class="empty">Nessun documento di questo tipo con data nel mese.</div>` :
-    `<table><thead><tr><th>Data</th><th>N.</th><th>${DT(S.docType).supplier ? "Fornitore" : "Cliente"}</th><th class="hide-sm">Oggetto</th><th class="num">Totale</th><th class="hide-sm">Stato</th></tr></thead><tbody>` +
+  $("#docCount").textContent = docs.length ? `· ${docs.length}${q ? " di " + all.length : ""} · ${eur(tot)}` : "";
+  const none = q ? `Nessun documento trovato per «${esc(q)}».` : (S.docPeriod === "y" ? "Nessun documento di questo tipo nell'anno." : "Nessun documento di questo tipo con data nel mese.");
+  $("#docTable").innerHTML = !docs.length ? `<div class="empty">${none}</div>` :
+    `<div class="tscroll"><table><thead><tr><th>Data</th><th>N.</th><th>${DT(S.docType).supplier ? "Fornitore" : "Cliente"}</th><th class="hide-sm">Oggetto</th><th class="num">Totale</th><th class="hide-sm">Stato</th></tr></thead><tbody>` +
     docs.map(d => `<tr class="click" data-doc="${d.id}"><td>${dIt(d.date)}</td><td>${esc(d.number ?? "")}${esc(d.numeration || "")}</td>
       <td><b>${esc(d.entity && d.entity.name)}</b></td><td class="hide-sm">${esc((d.visible_subject || "").slice(0,60))}</td>
-      <td class="num">${eur(d.amount_gross)}</td><td class="hide-sm">${docStatus(d)}</td></tr>`).join("") + `</tbody></table>`;
+      <td class="num">${eur(d.amount_gross)}</td><td class="hide-sm">${docStatus(d)}</td></tr>`).join("") + `</tbody></table></div>`;
 }
+$("#docSearch").oninput = () => drawDocs();
+document.addEventListener("click", e => { const b = e.target.closest("[data-dp]"); if (b && b.dataset.dp !== S.docPeriod) { S.docPeriod = b.dataset.dp; renderDocs().catch(err => showMsg("#docMsg", esc(err.message))); } });
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-dt]"); if (c) { S.docType = c.dataset.dt; renderDocs().catch(err => showMsg("#docMsg", esc(err.message))); }
   const r = e.target.closest("tr[data-doc]"); if (r) openDoc(Number(r.dataset.doc)).catch(err => toast(err.message, true));
