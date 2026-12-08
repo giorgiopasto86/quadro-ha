@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 41
+VERSION = 42
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -761,8 +761,15 @@ def ha_request(req):
     if any(c.get("type") == "supervisor/api" and str(c.get("method", "get")).lower() != "get" for c in cmds):
         raise ValueError("supervisor/api solo in lettura")
     out = {"when": datetime.now().isoformat(timespec="seconds"), "quadro_version": VERSION}
+
+    def hide(o):      # mai password o chiavi nelle risposte che finiscono su Dropbox
+        if isinstance(o, dict):
+            return {k: ("***" if re.search(r"password|token|secret|key$", str(k), re.I) and v else hide(v)) for k, v in o.items()}
+        if isinstance(o, list):
+            return [hide(x) for x in o]
+        return o
     if cmds:
-        out["ws"] = ha_ws(cmds)
+        out["ws"] = hide(ha_ws(cmds))
     pats = [str(x) for x in (req.get("states") or [])]
     if pats:
         import fnmatch
