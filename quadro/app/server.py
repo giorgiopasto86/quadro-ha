@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 52
+VERSION = 53
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -781,7 +781,8 @@ def ha_ws(commands, timeout=30):
 
 # Comandi che Claude può chiedere a Home Assistant dalla casella: lettura e gestione dei backup, stato generale.
 HA_WS_ALLOWED = ("get_config", "backup/info", "backup/config/info", "backup/agents/info", "backup/details",
-                 "backup/config/update", "backup/generate_with_automatic_settings", "hassio/addon/info", "supervisor/api")
+                 "backup/config/update", "backup/generate_with_automatic_settings", "hassio/addon/info", "supervisor/api",
+                 "lovelace/dashboards/list", "get_panels", "frontend/get_user_data", "frontend/get_system_data")
 
 
 def ha_request(req):

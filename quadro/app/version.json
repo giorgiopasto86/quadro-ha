@@ -1,9 +1,9 @@
 {
- "version": 52,
- "notes": "Tasto Casa Pastorelli (Home e menu Altro)",
+ "version": 53,
+ "notes": "Tasto Casa: cerca la plancia Casa Pastorelli",
  "sha256": {
-  "server.py": "8361dedf7c1f66348e9af1116976ce2546466dabbf565c667d63d74f10ca1ccc",
-  "index.html": "958a7ab9b30a33bc9fe4eb35f5df98bc4dae647de7f46ceec82f2f6e3ac27b62",
+  "server.py": "fb3973c85ffdd45b893971dbd35d71f031df4af88e65b9a460a62735161d950b",
+  "index.html": "aa015c33ef8ca208f9ca00b999754fb4687b5e392c26f2493df4cc6c8092d6e9",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

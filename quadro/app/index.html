@@ -1042,7 +1042,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 52;
+const APP_VERSION = 53;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -2289,13 +2289,31 @@ $("#rSave").onclick = async () => {
 
 // ---------- avvio ----------
 document.querySelectorAll("#nav button[data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+function casaPath(){
+  // cerca la plancia "Casa Pastorelli" tra i pannelli di Home Assistant
+  try {
+    const ha = window.top.document.querySelector("home-assistant");
+    const panels = (ha && ha.hass && ha.hass.panels) || {};
+    const norm = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+    for (const k in panels) {
+      const pn = panels[k];
+      if (pn && pn.component_name === "lovelace" && norm(pn.title).includes("casa pastorelli")) return "/" + pn.url_path;
+    }
+    for (const k in panels) {
+      const pn = panels[k];
+      if (pn && norm(pn.title).includes("casa")) return "/" + pn.url_path;
+    }
+  } catch (e) {}
+  return "/";
+}
 function goCasa(){
+  const path = casaPath();
   try {
     const t = window.top;
-    t.history.pushState(null, "", "/lovelace");
+    t.history.pushState(null, "", path);
     t.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   } catch (e) {
-    try { window.top.location.href = "/lovelace"; } catch (e2) { location.href = "/lovelace"; }
+    try { window.top.location.href = path; } catch (e2) { location.href = path; }
   }
 }
 document.querySelectorAll(".goCasa").forEach(b => b.addEventListener("click", goCasa));
