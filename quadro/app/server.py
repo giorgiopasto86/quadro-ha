@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 49
+VERSION = 50
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -303,6 +303,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"data": agenda_load()})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
+        if path == "/api/cantieri":
+            return self.send_json(200, {"data": cant_load()})
+        if path.startswith("/api/cantieri/foto/"):
+            parts = path.split("/")
+            try:
+                fp = cant_foto_path(parts[4], parts[5].rsplit(".", 1)[0])
+                with open(fp, "rb") as f:
+                    body = f.read()
+            except (ValueError, OSError, IndexError):
+                return self.send_json(404, {"error": "foto non trovata"})
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "private, max-age=86400")
+            self.common_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/inbox":
             return self.send_json(200, {"log": load_conf().get("inbox_log") or []})
         if path == "/api/dico-firma":
@@ -386,6 +404,19 @@ class Handler(BaseHTTPRequestHandler):
                     json.dump(out, f)
                 os.replace(fp + ".tmp", fp)
             return self.send_json(200, {"ok": True})
+        if path in ("/api/cantieri", "/api/cantieri/delete", "/api/cantieri/foto", "/api/cantieri/foto/delete"):
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                if path == "/api/cantieri":
+                    return self.send_json(200, {"data": cant_save(data)})
+                if path == "/api/cantieri/delete":
+                    cant_delete(data.get("id"))
+                    return self.send_json(200, {"ok": True})
+                if path == "/api/cantieri/foto":
+                    return self.send_json(200, {"data": cant_foto_add(data.get("id"), data.get("jpg"), data.get("nome"))})
+                return self.send_json(200, {"data": cant_foto_del(data.get("id"), data.get("foto"))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
         if path == "/api/inbox/link":
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -1840,6 +1871,114 @@ def dico_save(d):
 def prev_cleanup():
     import shutil
     shutil.rmtree(os.path.join(CONF_DIR, "preventivi"), ignore_errors=True)
+
+
+# ---- cantieri (schede lavoro: documenti, ore, foto, materiale, note) --------
+CANT_FILE = os.path.join(CONF_DIR, "cantieri.json")
+CANT_FOTO = os.path.join(CONF_DIR, "cantieri_foto")
+_ID = re.compile(r"[a-z0-9]{6,40}")
+
+
+def cant_load():
+    try:
+        with open(CANT_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def cant_write(items):
+    os.makedirs(CONF_DIR, exist_ok=True)
+    with open(CANT_FILE + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False)
+    os.replace(CANT_FILE + ".tmp", CANT_FILE)
+
+
+def _clean_list(v, keys, limit=500):
+    out = []
+    for x in (v if isinstance(v, list) else [])[:limit]:
+        if isinstance(x, dict):
+            y = {k: x.get(k) for k in keys if k in x}
+            y["id"] = x.get("id") if _ID.fullmatch(str(x.get("id") or "")) else secrets.token_hex(6)
+            out.append(y)
+    return out
+
+
+def cant_save(d):
+    if not isinstance(d, dict) or not str(d.get("nome") or "").strip():
+        raise ValueError("manca il nome del cantiere")
+    raw = json.dumps(d, ensure_ascii=False)
+    if len(raw) > 500_000:
+        raise ValueError("scheda troppo grande")
+    with LOCK:
+        items = cant_load()
+        cid = d.get("id") if _ID.fullmatch(str(d.get("id") or "")) else secrets.token_hex(8)
+        old = next((x for x in items if x.get("id") == cid), {})
+        c = {"id": cid, "nome": str(d.get("nome")).strip()[:120], "cliente": str(d.get("cliente") or "")[:120],
+             "client_id": d.get("client_id") if isinstance(d.get("client_id"), int) else None,
+             "luogo": str(d.get("luogo") or "")[:160], "stato": d.get("stato") if d.get("stato") in ("in_corso", "attesa", "finito") else "in_corso",
+             "inizio": str(d.get("inizio") or "")[:10], "dico_id": str(d.get("dico_id") or "")[:40],
+             "docs": [int(x) for x in (d.get("docs") or []) if isinstance(x, int)][:200],
+             "ore": _clean_list(d.get("ore"), ("data", "persone", "ore", "cosa")),
+             "note": _clean_list(d.get("note"), ("data", "testo")),
+             "materiale": _clean_list(d.get("materiale"), ("testo", "fatto")),
+             "foto": old.get("foto", []),
+             "updated": datetime.now().isoformat(timespec="seconds")}
+        items = [x for x in items if x.get("id") != cid] + [c]
+        cant_write(items)
+    return c
+
+
+def cant_delete(cid):
+    import shutil
+    with LOCK:
+        cant_write([x for x in cant_load() if x.get("id") != cid])
+    if _ID.fullmatch(str(cid or "")):
+        shutil.rmtree(os.path.join(CANT_FOTO, cid), ignore_errors=True)
+
+
+def cant_foto_path(cid, fid):
+    if not _ID.fullmatch(str(cid or "")) or not _ID.fullmatch(str(fid or "")):
+        raise ValueError("id non valido")
+    return os.path.join(CANT_FOTO, cid, fid + ".jpg")
+
+
+def cant_foto_add(cid, b64, nome):
+    try:
+        raw = base64.b64decode(str(b64 or ""), validate=True)
+    except Exception:
+        raise ValueError("foto non valida")
+    if raw[:3] != b"\xff\xd8\xff" or len(raw) > 6_000_000:
+        raise ValueError("foto non valida o troppo grande")
+    with LOCK:
+        items = cant_load()
+        c = next((x for x in items if x.get("id") == cid), None)
+        if not c:
+            raise ValueError("cantiere non trovato")
+        fid = secrets.token_hex(8)
+        fp = cant_foto_path(cid, fid)
+        os.makedirs(os.path.dirname(fp), exist_ok=True)
+        with open(fp, "wb") as f:
+            f.write(raw)
+        c.setdefault("foto", []).append({"id": fid, "nome": str(nome or "")[:80], "data": date.today().isoformat()})
+        cant_write(items)
+    return c
+
+
+def cant_foto_del(cid, fid):
+    with LOCK:
+        items = cant_load()
+        c = next((x for x in items if x.get("id") == cid), None)
+        if not c:
+            raise ValueError("cantiere non trovato")
+        c["foto"] = [x for x in c.get("foto", []) if x.get("id") != fid]
+        cant_write(items)
+    try:
+        os.remove(cant_foto_path(cid, fid))
+    except (OSError, ValueError):
+        pass
+    return c
 
 
 # ---- promemoria ----------------------------------------------------------

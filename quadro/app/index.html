@@ -417,6 +417,28 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .gs-r:hover{background:var(--bg)}
 .gs-r .t{flex:1;min-width:0}.gs-r .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gs-r .t span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gs-r .v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+
+/* cantieri */
+.ck{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.ck .kpi{border-radius:16px;padding:14px 16px}
+.cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.ccol{display:flex;flex-direction:column;gap:16px}
+.crow{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);font-size:14.5px}
+.crow .x{flex:1;min-width:0;overflow-wrap:anywhere}
+.crow .del{border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 6px}
+.crow.done .x{text-decoration:line-through;color:var(--muted)}
+.cadd{display:flex;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}
+.cadd input{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+.cfoto{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 16px}
+.cfoto img,.cfoto label{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;cursor:pointer}
+.cfoto label{display:grid;place-items:center;border:1.5px dashed var(--line);color:var(--brand);font-weight:600;font-size:13px}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.clist button{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:16px;font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.clist button:hover{border-color:#d9d1ce}
+.cst{display:inline-block;font-size:11.5px;font-weight:700;border-radius:20px;padding:2px 9px}
+.cst.in_corso{background:var(--green-soft);color:var(--green)}.cst.attesa{background:var(--warn-soft);color:var(--warn)}.cst.finito{background:var(--bg);color:var(--muted)}
+@media (max-width:900px){.cgrid{grid-template-columns:1fr}}
+@media (max-width:720px){.ck{grid-template-columns:1fr 1fr;gap:8px}.cfoto{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .more-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
 .more-grid button .ni{width:24px;height:24px;color:var(--brand)}
@@ -456,7 +478,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
     <button data-tab="acq" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/></svg><span class="nl">Fatture di acquisto</span></button>
     <button data-tab="pn" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg><span class="nl">Prima nota</span></button>
     <div class="ngrp">Lavoro</div>
-    <button data-tab="doc"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
+    <button data-tab="cant"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20M4 20V10l8-6 8 6v10M9 20v-6h6v6"/></svg><span class="nl">Cantieri</span></button>
+    <button data-tab="doc" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
     <button data-tab="cli" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span class="nl">Clienti</span></button>
     <div class="nfill"></div>
     <button type="button" class="more" data-href="https://www.pgeimpianti.it"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span class="nl">Sito internet</span></button>
@@ -763,6 +786,14 @@ nav button{display:inline-flex;align-items:center;gap:7px}
     <div class="card hidden" id="dicoEd"><h2 id="dicoEdTitle">Nuova DiCo</h2><div class="body" id="dicoForm"></div></div>
   </section>
 
+  <section id="tab-cant" class="hidden">
+    <div id="cantMsg"></div>
+    <div id="cantListBox">
+      <div class="bar"><h2 style="margin:0;font-size:22px">Cantieri</h2><div class="chips" id="cantFilt" style="margin-left:8px"></div><span class="spacer"></span><button class="btn primary" id="cantNew">+ Nuovo cantiere</button></div>
+      <div id="cantList"><div class="loading">Carico…</div></div>
+    </div>
+    <div id="cantCard" class="hidden"></div>
+  </section>
   <section id="tab-cli" class="hidden">
     <div id="cliMsg"></div>
     <div class="card" id="cliListCard">
@@ -963,7 +994,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 49;
+const APP_VERSION = 50;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1049,8 +1080,8 @@ function setTab(t){
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const mb = document.querySelector(`#nav button[data-tab="${navT}"]`); $("#navMore").classList.toggle("on", !!(mb && mb.classList.contains("more")));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa"].includes(t));
+  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant"].includes(t));
   refresh();
 }
 // Dentro Home Assistant la pagina sta in un riquadro che può essere più alto della parte visibile
@@ -1086,6 +1117,7 @@ async function refresh(force){
   if (S.tab === "ag") { try { await renderAg(force); } catch (e) { showMsg("#agMsg", esc(e.message)); } return; }
   if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
+  if (S.tab === "cant") { try { await renderCant(force); } catch (e) { showMsg("#cantMsg", esc(e.message)); } return; }
   if (S.tab === "mail") { try { await renderMail(force); } catch (e) { showMsg("#mailMsg", esc(e.message)); } return; }
   if (!S.conf.has_token || !S.conf.company_id) { if (S.tab !== "set") { setTab("set"); } else renderSettings(); return; }
   try {
@@ -3242,6 +3274,143 @@ async function dicoShare(d){
   const url = URL.createObjectURL(f), a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
   toast("PDF scaricato: trascinalo nella chat di WhatsApp.");
 }
+// ---------- CANTIERI ----------
+S.cant = { items:null, cur:null, filt:"in_corso" };
+const CANT_ST = { in_corso:"In corso", attesa:"In attesa", finito:"Finito" };
+async function cantApi(method, path, body){
+  const r = await fetch("api/cantieri" + path, method === "GET" ? {cache:"no-store"} : {method, headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
+  if (r.status === 401) { showLogin(); throw new ApiError("login"); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(j.error || `Errore ${r.status}`); return j.data;
+}
+const cantOre = c => r2((c.ore || []).reduce((a, o) => a + (Number(o.ore) || 0) * (Number(o.persone) || 1), 0));
+async function renderCant(force){
+  showMsg("#cantMsg", "");
+  if (!S.cant.items || force) S.cant.items = await cantApi("GET", "");
+  if (S.cant.cur) return cantShow(S.cant.cur);
+  $("#cantListBox").classList.remove("hidden"); $("#cantCard").classList.add("hidden");
+  const counts = {}; for (const c of S.cant.items) counts[c.stato] = (counts[c.stato] || 0) + 1;
+  $("#cantFilt").innerHTML = [["in_corso","In corso"],["attesa","In attesa"],["finito","Finiti"],["tutti","Tutti"]].map(([k, l]) => `<button class="chip ${S.cant.filt === k ? "on" : ""}" data-cf="${k}">${l}${k !== "tutti" && counts[k] ? " · " + counts[k] : ""}</button>`).join("");
+  const list = S.cant.items.filter(c => S.cant.filt === "tutti" || c.stato === S.cant.filt).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
+  $("#cantList").innerHTML = list.length ? `<div class="clist">${list.map(c => `<button type="button" data-cid="${esc(c.id)}">
+      <span style="display:flex;gap:8px;align-items:center"><b style="font-size:16px;flex:1">${esc(c.nome)}</b><span class="cst ${c.stato}">${CANT_ST[c.stato]}</span></span>
+      <span class="muted" style="font-size:13.5px">${esc([c.cliente, c.luogo].filter(Boolean).join(" · ") || "—")}</span>
+      <span style="font-size:13px;color:var(--muted)">${cantOre(c)} h · ${(c.foto || []).length} foto · ${(c.materiale || []).filter(m => !m.fatto).length} materiali da portare</span></button>`).join("")}</div>`
+    : `<div class="empty">Nessun cantiere ${S.cant.filt === "tutti" ? "" : CANT_ST[S.cant.filt].toLowerCase()}. Crea il primo con «+ Nuovo cantiere».</div>`;
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-cf]"); if (f) { S.cant.filt = f.dataset.cf; renderCant().catch(err => showMsg("#cantMsg", esc(err.message))); return; }
+  const b = e.target.closest("[data-cid]"); if (b && b.closest("#cantList")) { S.cant.cur = b.dataset.cid; cantShow(S.cant.cur).catch(err => showMsg("#cantMsg", esc(err.message))); }
+});
+$("#cantNew").onclick = () => cantEditHead(null);
+async function cantEditHead(c){
+  await loadRef().catch(() => {}); S.ref.clients = S.ref.clients || [];
+  const isNew = !c; c = c || { nome:"", cliente:"", client_id:null, luogo:"", stato:"in_corso", inizio:todayIso(), docs:[], ore:[], note:[], materiale:[] };
+  sheet(isNew ? "Nuovo cantiere" : "Modifica cantiere", `<div class="grid big">
+    <label class="f wide">Nome del cantiere * <input id="cnNome" value="${esc(c.nome)}" placeholder="Es. Appartamento Ciabatti"></label>
+    <label class="f wide">Cliente <input id="cnCli" list="cliList" value="${esc(c.cliente)}" autocomplete="off"></label>
+    <label class="f wide">Luogo <input id="cnLuogo" value="${esc(c.luogo)}" placeholder="Via, città"></label>
+    <label class="f">Inizio <input type="date" id="cnInizio" value="${esc(c.inizio || "")}"></label>
+    <label class="f">Stato <select id="cnStato">${Object.entries(CANT_ST).map(([k, l]) => `<option value="${k}" ${k === c.stato ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`,
+    [...(isNew ? [] : [{label:"Elimina", cls:"danger", fn: async () => {
+        if (!await confirmBox("Eliminare il cantiere?", `<p><b>${esc(c.nome)}</b>: tolgo la scheda con ore, foto, materiale e note. I documenti in Fatture in Cloud restano. Non si può annullare.</p>`)) return true;
+        await cantApi("POST", "/delete", { id:c.id }); S.cant.cur = null; S.cant.items = null; toast("Cantiere eliminato."); renderCant(); }}]),
+     {label:"Annulla"},
+     {label:"Salva", cls:"primary", fn: async () => {
+        const nome = $("#cnNome").value.trim(); if (!nome) throw new ApiError("Manca il nome del cantiere.");
+        const cli = $("#cnCli").value.trim(), known = cli ? findByName(S.ref.clients, cli) : null;
+        const saved = await cantApi("POST", "", { ...c, nome, cliente: known ? known.name : cli, client_id: known ? known.id : null, luogo: $("#cnLuogo").value.trim(), inizio: $("#cnInizio").value, stato: $("#cnStato").value });
+        S.cant.items = null; S.cant.cur = saved.id; await renderCant(true);
+     }}]);
+}
+async function cantSave(c){ const saved = await cantApi("POST", "", c); const i = S.cant.items.findIndex(x => x.id === saved.id); if (i >= 0) S.cant.items[i] = saved; return saved; }
+async function cantShow(id){
+  const c = (S.cant.items || []).find(x => x.id === id); if (!c) { S.cant.cur = null; return renderCant(); }
+  $("#cantListBox").classList.add("hidden"); const box = $("#cantCard"); box.classList.remove("hidden");
+  box.innerHTML = `<div class="loading">Apro il cantiere…</div>`;
+  let docs = [];
+  if (c.docs.length && S.conf.has_token) docs = (await Promise.all(c.docs.map(d => api("GET", `${C()}/issued_documents/${d}?fieldset=detailed`).then(j => j.data).catch(() => null)))).filter(Boolean);
+  const net = d => r2(d.amount_net || 0);
+  const prev = r2(docs.filter(d => d.type === "quote").reduce((a, d) => a + net(d), 0)) || r2(docs.filter(d => d.type === "order").reduce((a, d) => a + net(d), 0));
+  const fatt = r2(docs.filter(d => d.type === "invoice" || d.type === "credit_note").reduce((a, d) => a + (d.type === "credit_note" ? -1 : 1) * net(d), 0));
+  const inc = r2(docs.filter(d => d.type === "invoice").reduce((a, d) => a + (d.payments_list || []).filter(p => p.status === "paid").reduce((s, p) => s + r2(p.amount), 0), 0));
+  const ore = cantOre(c), rate = Number(S.conf.hourly_rate) || 0;
+  let dico = null; try { const l = await dicoApi("GET", ""); dico = l.find(x => x.id === c.dico_id) || (c.client_id ? l.find(x => x.client_id === c.client_id) : null); } catch (e) {}
+  const da = d => d ? dIt(d) : "";
+  box.innerHTML = `
+    <div class="bar"><button class="btn small" id="cnBack">← Cantieri</button><span class="spacer"></span><button class="btn small" id="cnEdit">Modifica</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between">
+      <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 style="margin:0;font-size:26px;letter-spacing:-.4px">${esc(c.nome)}</h1><span class="cst ${c.stato}">${CANT_ST[c.stato]}</span></div>
+        <div class="muted" style="margin-top:4px">${esc([c.cliente, c.luogo, c.inizio ? "dal " + da(c.inizio) : ""].filter(Boolean).join(" · "))}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="display:inline-flex;align-items:center">+ Foto<input type="file" accept="image/*" multiple id="cnFotoIn" style="display:none"></label><button class="btn" id="cnNota">+ Nota</button><button class="btn primary" id="cnOre">+ Ore di lavoro</button></div>
+    </div>
+    <div class="ck">
+      <div class="kpi"><small>Preventivato</small><b>${eur(prev)}</b></div>
+      <div class="kpi in"><small>Fatturato</small><b>${eur(fatt)}</b><div class="muted" style="font-size:12.5px">incassato ${eur(inc)}</div></div>
+      <div class="kpi"><small>Ore di lavoro</small><b>${ore} h</b><div class="muted" style="font-size:12.5px">${rate ? "costo " + eur(r2(ore * rate)) + " a " + eur(rate) + "/h" : "imposta il costo orario in Impostazioni"}</div></div>
+      <div class="kpi ${prev - fatt > 0 ? "warn" : ""}"><small>Da fatturare</small><b>${eur(Math.max(0, r2(prev - fatt)))}</b></div>
+    </div>
+    <div class="cgrid"><div class="ccol">
+      <section class="hcard"><h2>Documenti<button class="hlink" id="cnLink" style="margin-left:auto">Collega</button></h2>
+        ${docs.length ? docs.sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(d => `<div class="crow" style="cursor:pointer" data-cdoc="${d.id}"><span class="tag">${esc(DT(d.type).one)}</span><span class="x"><b>${esc(d.visible_subject || DT(d.type).one)}</b><div class="muted" style="font-size:12.5px">n. ${esc(String(d.number ?? ""))}${esc(d.numeration || "")} del ${da(d.date)}</div></span><b>${eur(d.amount_net)}</b></div>`).join("") : `<div class="empty">Nessun documento collegato.</div>`}
+      </section>
+      <section class="hcard"><h2>Ore di lavoro<span class="muted" style="margin-left:auto;font-size:14px;font-weight:500">totale ${ore} h</span></h2>
+        ${(c.ore || []).length ? c.ore.slice().sort((a, b) => (b.data || "").localeCompare(a.data || "")).map(o => `<div class="crow"><span style="width:92px;flex:none" class="muted">${da(o.data)}</span><b style="width:70px">${Number(o.persone) > 1 ? o.persone + "×" : ""}${o.ore} h</b><span class="x">${esc(o.cosa || "")}</span><button class="del" data-cdel="ore:${esc(o.id)}" aria-label="Togli">✕</button></div>`).join("") : `<div class="empty">Ancora nessuna ora segnata.</div>`}
+      </section>
+      <section class="hcard"><h2>Materiale da portare<span class="muted" style="margin-left:auto;font-size:14px;font-weight:500">${(c.materiale || []).filter(m => !m.fatto).length} da prendere</span></h2>
+        ${(c.materiale || []).map(m => `<label class="crow ${m.fatto ? "done" : ""}"><input type="checkbox" data-cmat="${esc(m.id)}" ${m.fatto ? "checked" : ""}><span class="x">${esc(m.testo)}</span><button class="del" data-cdel="materiale:${esc(m.id)}" aria-label="Togli">✕</button></label>`).join("")}
+        <div class="cadd"><input id="cnMatIn" placeholder="Es. 100 m cavo 2,5 – 20 prese AVE"><button class="btn" id="cnMatAdd">Aggiungi</button></div>
+      </section>
+    </div><div class="ccol">
+      <section class="hcard"><h2>Foto<span class="muted" style="margin-left:auto;font-size:14px;font-weight:500">${(c.foto || []).length} foto</span></h2>
+        <div class="cfoto">${(c.foto || []).map(f => `<img src="api/cantieri/foto/${esc(c.id)}/${esc(f.id)}.jpg" alt="Foto del ${da(f.data)}" loading="lazy" data-cfoto="${esc(f.id)}">`).join("")}<label>+ Aggiungi<input type="file" accept="image/*" multiple class="cnFotoIn2" style="display:none"></label></div>
+      </section>
+      <section class="hcard"><h2>DiCo</h2>
+        <div class="crow"><span style="width:10px;height:10px;border-radius:5px;background:${dico ? "var(--green)" : "#c77700"}"></span><span class="x">${dico ? `<b>DiCo del ${da(dico.data)}</b><div class="muted" style="font-size:12.5px">${esc([dico.via, dico.comune].filter(Boolean).join(", "))}</div>` : `<b>Dichiarazione di conformità</b><div class="muted" style="font-size:12.5px">da fare a fine lavori</div>`}</span>
+          <button class="btn small" id="cnDico">${dico ? "Apri" : "Prepara DiCo"}</button></div>
+      </section>
+      <section class="hcard"><h2>Note e appunti</h2>
+        ${(c.note || []).slice().sort((a, b) => (b.data || "").localeCompare(a.data || "")).map(n => `<div class="crow" style="align-items:flex-start"><span class="muted" style="width:86px;flex:none;font-size:13px">${da(n.data)}</span><span class="x" style="white-space:pre-line">${esc(n.testo)}</span><button class="del" data-cdel="note:${esc(n.id)}" aria-label="Togli">✕</button></div>`).join("") || `<div class="empty">Nessuna nota.</div>`}
+      </section>
+    </div></div>`;
+  $("#cnBack").onclick = () => { S.cant.cur = null; renderCant(); };
+  $("#cnEdit").onclick = () => cantEditHead(c);
+  const redraw = () => cantShow(c.id).catch(err => toast(err.message, true));
+  $("#cnOre").onclick = () => sheet("Ore di lavoro", `<div class="grid big"><label class="f">Giorno <input type="date" id="coD" value="${todayIso()}"></label><label class="f">Persone <input id="coP" inputmode="numeric" value="1"></label><label class="f">Ore a testa <input id="coO" inputmode="decimal" placeholder="8"></label><label class="f wide">Cosa avete fatto <input id="coC" placeholder="Es. tracce e tubazioni"></label></div>`,
+    [{label:"Annulla"}, {label:"Salva", cls:"primary", fn: async () => { const o = parseNum($("#coO").value), p = Math.max(1, parseInt($("#coP").value, 10) || 1);
+      if (!o) throw new ApiError("Scrivi le ore."); c.ore = [...(c.ore || []), { data: $("#coD").value || todayIso(), persone: p, ore: o, cosa: $("#coC").value.trim() }]; await cantSave(c); toast("Ore salvate."); redraw(); }}]);
+  $("#cnNota").onclick = () => sheet("Nuova nota", `<label class="f big">Nota <textarea id="cnT" rows="4"></textarea></label>`,
+    [{label:"Annulla"}, {label:"Salva", cls:"primary", fn: async () => { const t = $("#cnT").value.trim(); if (!t) throw new ApiError("Scrivi la nota."); c.note = [...(c.note || []), { data: todayIso(), testo: t }]; await cantSave(c); redraw(); }}]);
+  const addMat = async () => { const t = $("#cnMatIn").value.trim(); if (!t) return; c.materiale = [...(c.materiale || []), { testo: t, fatto: false }]; await cantSave(c); redraw(); };
+  $("#cnMatAdd").onclick = () => addMat().catch(err => toast(err.message, true));
+  $("#cnMatIn").onkeydown = e => { if (e.key === "Enter") addMat().catch(err => toast(err.message, true)); };
+  box.querySelectorAll("[data-cmat]").forEach(ch => ch.onchange = async () => { const m = c.materiale.find(x => x.id === ch.dataset.cmat); if (m) { m.fatto = ch.checked; await cantSave(c).catch(err => toast(err.message, true)); redraw(); } });
+  box.querySelectorAll("[data-cdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); const [k, i] = b.dataset.cdel.split(":"); c[k] = (c[k] || []).filter(x => x.id !== i); await cantSave(c).catch(err => toast(err.message, true)); redraw(); });
+  box.querySelectorAll("[data-cdoc]").forEach(r => r.onclick = () => openDoc(Number(r.dataset.cdoc)).catch(err => toast(err.message, true)));
+  const up = async files => { for (const f of files) { toast("Carico la foto…"); const jpg = await cantJpeg(f); await cantApi("POST", "/foto", { id:c.id, jpg, nome:f.name }); } S.cant.items = await cantApi("GET", ""); redraw(); };
+  [$("#cnFotoIn"), box.querySelector(".cnFotoIn2")].forEach(i => i.onchange = () => up([...i.files]).catch(err => toast(err.message, true)));
+  box.querySelectorAll("[data-cfoto]").forEach(img => img.onclick = () => sheet("Foto", `<img src="${img.src}" alt="${esc(img.alt)}" style="width:100%;border-radius:10px">`, [
+    {label:"Togli foto", cls:"danger", fn: async () => { if (!await confirmBox("Togliere la foto?", "<p>La foto viene cancellata dalla scheda.</p>")) return true; await cantApi("POST", "/foto/delete", { id:c.id, foto: img.dataset.cfoto }); S.cant.items = await cantApi("GET", ""); redraw(); }},
+    {label:"Chiudi"}]));
+  $("#cnDico").onclick = () => {
+    if (dico) return dicoOpen(dico.id).catch(err => toast(err.message, true));
+    const cl = c.client_id ? (S.ref.clients || []).find(x => x.id === c.client_id) : null;
+    dicoEdit(dicoNew({ client_id: c.client_id, committente: c.cliente, proprietario: c.cliente, via: c.luogo || (cl && cl.address_street) || "", comune: (cl && cl.address_city) || "Arezzo" }));
+  };
+  $("#cnLink").onclick = async () => {
+    if (!c.client_id) return toast("Prima scegli il cliente del cantiere (Modifica).", true);
+    const types = ["quote","order","invoice","credit_note","work_report","delivery_note"];
+    const all = (await Promise.all(types.map(t => listAll(`${C()}/issued_documents`, {type:t, q:`entity.id = ${c.client_id}`, sort:"-date"}).then(a => a.map(d => ({...d, type: d.type || t}))).catch(() => [])))).flat().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const sel = new Set(c.docs);
+    sheet("Collega documenti", all.length ? `<p class="muted" style="margin-top:0">Documenti di ${esc(c.cliente)}: spunta quelli di questo cantiere.</p>` + all.map(d => `<label class="crow" style="padding:10px 4px"><input type="checkbox" data-lk="${d.id}" ${sel.has(d.id) ? "checked" : ""}><span class="x"><b>${esc(DT(d.type).one)} n. ${esc(String(d.number ?? ""))}${esc(d.numeration || "")}</b> · ${da(d.date)}<div class="muted" style="font-size:12.5px">${esc(d.visible_subject || "")}</div></span><b>${eur(d.amount_net)}</b></label>`).join("") : `<div class="empty">Nessun documento per questo cliente.</div>`,
+      [{label:"Annulla"}, {label:"Salva", cls:"primary", fn: async () => { c.docs = [...document.querySelectorAll("[data-lk]:checked")].map(x => Number(x.dataset.lk)); await cantSave(c); redraw(); }}]);
+  };
+}
+function cantJpeg(file){
+  return new Promise((res, rej) => { const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const sc = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement("canvas"); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); res(cv.toDataURL("image/jpeg", 0.82).split(",")[1]); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new ApiError("Foto non leggibile.")); }; img.src = url; });
+}
 // ---------- RICERCA UNICA ----------
 S.gs = { docs:null, at:0 };
 const gsNorm = v => String(v || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -3265,16 +3434,18 @@ async function gsRun(q){
     (async () => { const l = await dicoApi("GET", ""); out.dico = (l || []).filter(d => has(d.committente) || has(d.via) || has(d.comune) || has(d.descrizione)).slice(0, 6); })(),
     (async () => { if (!A.items) await agLoad(); out.ag = (A.items || []).filter(x => has(x.text) || has(x.place)).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 6); })(),
     (async () => { if (!M.items) await memoLoad(); out.memo = (M.items || []).filter(x => has(x.text)).slice(0, 6); })(),
+    (async () => { if (!S.cant.items) S.cant.items = await cantApi("GET", ""); out.cant = S.cant.items.filter(c => has(c.nome) || has(c.cliente) || has(c.luogo)).slice(0, 6); })(),
   ];
   await Promise.all(jobs.map(p => p.catch(() => {})));
   return out;
 }
 function gsDraw(out, q){
   const box = $("#gsRes"); if (!box) return;
-  if (!out) { box.innerHTML = `<p class="muted" style="margin:14px 2px 0">Scrivi almeno due lettere: cerco tra clienti, documenti, posta, DiCo, agenda e promemoria.</p>`; return; }
+  if (!out) { box.innerHTML = `<p class="muted" style="margin:14px 2px 0">Scrivi almeno due lettere: cerco tra cantieri, clienti, documenti, posta, DiCo, agenda e promemoria.</p>`; return; }
   const row = (k, t, sub, v) => `<button type="button" class="gs-r" data-gs="${esc(k)}"><span class="t"><b>${esc(t)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>${v ? `<span class="v">${esc(v)}</span>` : ""}</button>`;
   const g = (title, list, fn) => list && list.length ? `<div class="gs-g"><h4>${title} · ${list.length}</h4>${list.map(fn).join("")}</div>` : "";
-  const html = g("Clienti", out.cli, c => row("cli:" + c.id, c.name, c.vat_number ? "P.IVA " + c.vat_number : ""))
+  const html = g("Cantieri", out.cant, c => row("cant:" + c.id, c.nome, [c.cliente, c.luogo, CANT_ST[c.stato]].filter(Boolean).join(" · ")))
+    + g("Clienti", out.cli, c => row("cli:" + c.id, c.name, c.vat_number ? "P.IVA " + c.vat_number : ""))
     + g("Documenti", out.doc, d => row("doc:" + d.id, (d.entity && d.entity.name) || "—", `${DT(d.type).one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)}${d.visible_subject ? " · " + d.visible_subject : ""}`, d.amount_gross != null ? eur(d.amount_gross) : ""))
     + g("Posta", out.mail, m => { const f = (m.from || [])[0] || {}; const who = typeof f === "string" ? f : (f.name || f.email || f[0] || f[1] || "");
         return row("mail:" + m.uid, m.subject || "(senza oggetto)", `${who}${m.date ? " · " + dIt(String(m.date).slice(0, 10)) : ""}`); })
@@ -3296,7 +3467,8 @@ function openSearch(){
     const r = e.target.closest("[data-gs]"); if (!r) return;
     const [k, id] = r.dataset.gs.split(/:(.*)/s); close();
     setTimeout(() => {
-      if (k === "cli") { setTab("cli"); openClient(Number(id)).catch(err => toast(err.message, true)); }
+      if (k === "cant") { S.cant.cur = id; setTab("cant"); }
+      else if (k === "cli") { setTab("cli"); openClient(Number(id)).catch(err => toast(err.message, true)); }
       else if (k === "doc") openDoc(Number(id)).catch(err => toast(err.message, true));
       else if (k === "mail") { S.mail.folder = "INBOX"; S.mail.q = ""; setTab("mail"); setTimeout(() => openMail(Number(id)).catch(err => toast(err.message, true)), 600); }
       else if (k === "dico") dicoOpen(id).catch(err => toast(err.message, true));

@@ -1,9 +1,9 @@
 {
- "version": 49,
- "notes": "Corretto il menu laterale del Mac che si spezzava in due colonne.",
+ "version": 50,
+ "notes": "Nuova sezione Cantieri: documenti collegati, ore di lavoro, materiale da portare, foto, DiCo e note per ogni lavoro.",
  "sha256": {
-  "server.py": "36d7b94837fbef770d28ea587f8156cf64013fe75e0d898db221559b89c405a6",
-  "index.html": "604027f2dede3b9c7e5b798330b4a9d5248f1fb48b12b79e51fe629f40bfaed8",
+  "server.py": "3e2ac0e3d36b3037c19376005d770abd89909a83b93618faf7f3fe3269f5c6e3",
+  "index.html": "11c3cf3de342a58d33b8652b42b644d2a393dd1137212ef3709c90340e260b85",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
