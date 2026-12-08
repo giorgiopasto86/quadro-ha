@@ -652,7 +652,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1121,7 +1121,7 @@ async function renderUpdate(force){
     $("#updGo").classList.toggle("hidden", !u.available);
     if (u.available) $("#updState").innerHTML = `È disponibile la versione <b>${u.latest}</b> (hai la ${u.current}).` + (u.notes ? `<br>${esc(u.notes)}` : "");
     else if (u.error) $("#updState").textContent = `Versione ${u.current}. ${u.error}`;
-    else $("#updState").textContent = `Versione ${u.current}: è l'ultima.`;
+    else $("#updState").textContent = `Versione ${u.current}: è l'ultima. Controllato alle ${new Date().toLocaleTimeString("it-IT", {hour: "2-digit", minute: "2-digit"})}.`;
   } catch (e) { $("#updState").textContent = "Non riesco a controllare gli aggiornamenti."; }
 }
 $("#updCheck").onclick = () => renderUpdate(true);
