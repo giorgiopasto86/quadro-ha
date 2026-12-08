@@ -846,7 +846,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 33;
+const APP_VERSION = 34;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1788,7 +1788,7 @@ $("#edSave").onclick = async () => {
       items_list: items.map(i => ({ name:i.name, qty:i.qty, net_price:r2(i.net_price), vat:{ id:i.vat.id }, ...(i.description ? {description:i.description} : {}) })) };
     const notes = $("#edNotes").value.trim(); if (notes) data.notes = htmlText(notes);
     if (S.edPdf && !S.editDoc) data.attachment_token = await uploadPdf(S.edPdf);
-    if (S.edTpl && !S.editDoc && type === "order") data.template = { id: S.edTpl.id };
+    if (!S.editDoc && type === "order") { const tp = S.edTpl || await orderTemplate(); if (tp) data.template = { id: tp.id }; }   // ordini sempre col modello «Contabilità»
     if (t.pay) {
       const pmId = Number($("#edPayMethod").value); if (pmId) data.payment_method = { id: pmId };
       data.e_invoice = $("#edEi").value === "1";
@@ -1829,6 +1829,15 @@ $("#edSave").onclick = async () => {
 };
 $("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; });
 
+// modello di stampa fisso per gli ordini cliente: quello che si chiama «… Contabilità»
+async function orderTemplate(){
+  if (S.ordTpl !== undefined) return S.ordTpl;
+  try { const tj = await api("GET", `${C()}/info/templates?type=order`); let l = tj.data || [];
+    if (!Array.isArray(l)) l = l.order || Object.values(l).flat();
+    S.ordTpl = (l || []).find(t => /contab/i.test(t.name || "")) || null; }
+  catch (e) { return null; }
+  return S.ordTpl;
+}
 // ---------- elimina documento (solo preventivi, proforma, ordini, DDT, rapportini) ----------
 async function deleteDoc(d){
   const t = DT(d.type);
