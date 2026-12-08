@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 21
+VERSION = 22
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -302,6 +302,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"data": agenda_load()})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
+        if path == "/api/prev":
+            return self.send_json(200, {"data": prev_list()})
+        if path.startswith("/api/prev/") and path.endswith(".pdf"):
+            try:
+                fp = prev_path(path.rsplit("/", 1)[1][:-4], "pdf")
+                with open(fp, "rb") as f:
+                    body = f.read()
+            except (ValueError, OSError):
+                return self.send_json(404, {"error": "PDF non trovato"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(body)))
+            self.common_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/dico-firma":
             try:
                 with open(os.path.join(CONF_DIR, "dico_firma.json"), encoding="utf-8") as f:
@@ -383,6 +399,15 @@ class Handler(BaseHTTPRequestHandler):
                     json.dump(out, f)
                 os.replace(fp + ".tmp", fp)
             return self.send_json(200, {"ok": True})
+        if path in ("/api/prev", "/api/prev/delete"):
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                if path == "/api/prev":
+                    return self.send_json(200, {"data": prev_save(data)})
+                prev_delete(data.get("id"))
+                return self.send_json(200, {"ok": True})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
         if path in ("/api/dico", "/api/dico/delete"):
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -1331,6 +1356,89 @@ def dico_save(d):
             f.write(raw)
         os.replace(tmp, dico_path(did))
     return d
+
+
+# ---- preventivi PGE in PDF (archivio su Home Assistant) --------------------
+PREV_DIR = os.path.join(CONF_DIR, "preventivi")
+PREV_KEYS = ("id", "cliente", "client_id", "luogo", "data", "oggetto", "totale", "stato", "file", "updated")
+PREV_STATI = ("", "inviato", "accettato", "rifiutato")
+
+
+def prev_path(pid, ext="json"):
+    if not re.fullmatch(r"[a-z0-9]{6,40}", str(pid or "")):
+        raise ValueError("id non valido")
+    return os.path.join(PREV_DIR, f"{pid}.{ext}")
+
+
+def prev_list():
+    out = []
+    try:
+        names = os.listdir(PREV_DIR)
+    except OSError:
+        return out
+    for n in names:
+        if n.endswith(".json"):
+            try:
+                with open(os.path.join(PREV_DIR, n), encoding="utf-8") as f:
+                    out.append(json.load(f))
+            except Exception:
+                pass
+    out.sort(key=lambda x: (x.get("data") or "", x.get("updated") or ""), reverse=True)
+    return out
+
+
+def prev_save(d):
+    if not isinstance(d, dict):
+        raise ValueError("dati non validi")
+    pid = d.get("id") or secrets.token_hex(8)
+    old = {}
+    if d.get("id"):
+        try:
+            with open(prev_path(pid), encoding="utf-8") as f:
+                old = json.load(f)
+        except OSError:
+            raise ValueError("preventivo non trovato")
+    raw = None
+    if d.get("pdf"):
+        try:
+            raw = base64.b64decode(d["pdf"], validate=True)
+        except Exception:
+            raise ValueError("PDF non valido")
+        if raw[:4] != b"%PDF":
+            raise ValueError("il file non è un PDF")
+    elif not old:
+        raise ValueError("manca il PDF")
+    meta = {**old, **{k: d.get(k) for k in PREV_KEYS if k in d and k not in ("id", "updated")}}
+    meta["id"] = pid
+    meta["cliente"] = str(meta.get("cliente") or "").strip()[:120]
+    if not meta["cliente"]:
+        raise ValueError("manca il cliente")
+    if meta.get("stato") not in PREV_STATI:
+        meta["stato"] = ""
+    try:
+        meta["totale"] = round(float(meta.get("totale") or 0), 2)
+    except (TypeError, ValueError):
+        meta["totale"] = 0
+    meta["updated"] = datetime.now().isoformat(timespec="seconds")
+    with LOCK:
+        os.makedirs(PREV_DIR, exist_ok=True)
+        if raw is not None:
+            with open(prev_path(pid, "pdf") + ".tmp", "wb") as f:
+                f.write(raw)
+            os.replace(prev_path(pid, "pdf") + ".tmp", prev_path(pid, "pdf"))
+        with open(prev_path(pid) + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        os.replace(prev_path(pid) + ".tmp", prev_path(pid))
+    return meta
+
+
+def prev_delete(pid):
+    with LOCK:
+        for ext in ("json", "pdf"):
+            try:
+                os.remove(prev_path(pid, ext))
+            except FileNotFoundError:
+                pass
 
 
 # ---- promemoria ----------------------------------------------------------
