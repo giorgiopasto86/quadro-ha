@@ -1,9 +1,9 @@
 {
- "version": 46,
- "notes": "Documenti: scelta Mese/Anno e ricerca per cliente, numero o oggetto.",
+ "version": 47,
+ "notes": "Nel menu: Sito internet e Instagram di PGE.",
  "sha256": {
-  "server.py": "a471b11ba9a22d42353b3e86e7db3df0f800d18e764830f8e83709f949dcdbe1",
-  "index.html": "a64d1c5da983d363ad2bdc1aa2555d5c9798a525dc4a06754d4bc74012fdd8e2",
+  "server.py": "38be5c333e9c6d831b8f5e384b5a260ddd90ba6843bcb7bf7822ef05362c40e4",
+  "index.html": "fe92e6420122fb489ff5174c4e4cf710ca172786a82d789c755472628690bec5",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
