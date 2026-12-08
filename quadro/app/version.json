@@ -1,9 +1,9 @@
 {
- "version": 37,
- "notes": "Tolto il tasto Allega PDF.",
+ "version": 38,
+ "notes": "WhatsApp manda sempre il PDF del documento, non il link.",
  "sha256": {
-  "server.py": "64fc51a371222c70d670cc25514b74894d0422f8b1d274f5470f54f337c909a5",
-  "index.html": "178bd357dabab0655048a5ce7040b1a77c8981248774b088047196a049c5743e",
+  "server.py": "1d08c20c343bdf04e63cac476b087879fe86b89c94d7d5a2f39660271eaa1f01",
+  "index.html": "59815a5285a1a4ff5c06e7ec06b49b74f2e8cd17176413604021e8a761c083a7",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
