@@ -387,7 +387,19 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   .mod{min-height:100px;padding:14px}
   .mod-n{font-size:26px}
 }
-@media (max-width:720px){body.in-ha header{padding:6px 12px}}
+@media (max-width:720px){
+  /* dentro l'app Home Assistant: niente striscia in alto, barra in basso più alta (la linea di casa dell'iPhone la copre) */
+  body.in-ha header{position:static;padding:0;border:0;border-image:none;background:none;box-shadow:none;min-height:0}
+  body.in-ha header .who,body.in-ha header .logout{display:none}
+  body.in-ha header nav{padding-bottom:calc(4px + max(env(safe-area-inset-bottom), 24px))}
+  body.in-ha main{padding-top:14px;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+  .hq{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;overflow:visible}
+  .hq button{min-width:0;padding:10px 2px 8px;font-size:11.5px;border-radius:14px}
+  .hq button .ic{width:22px;height:22px}
+  .mod{min-height:0;padding:12px 14px}
+  .mod .led{margin-bottom:2px}
+  .hd{margin-bottom:12px}
+}
 .more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .more-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
 .more-grid button .ni{width:24px;height:24px;color:var(--brand)}
@@ -461,7 +473,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
       <button class="mod" data-go="mail"><i class="led" id="ledMail"></i><span class="mod-n" id="nMail">–</span><span class="mod-l">Mail da leggere</span><span class="mod-s" id="sMail"></span></button>
     </div>
     <nav class="hq" id="hQuick" aria-label="Azioni rapide">
-      <button data-q="ag"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Appuntamento</button>
+      <button data-q="ag"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Impegno</button>
       <button data-q="memo"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Promemoria</button>
       <button data-q="dico"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>DiCo</button>
       <button data-q="fatt"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Fattura</button>
@@ -927,7 +939,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 43;
+const APP_VERSION = 44;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
