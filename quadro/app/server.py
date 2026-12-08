@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 29
+VERSION = 30
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -133,7 +133,8 @@ def check_session(val):
 
 
 def public_conf(conf):
-    out = {k: v for k, v in conf.items() if k not in ("token", "secret", "password", "mail_pass", "mail_last_uid", "mail_uidvalidity")}
+    out = {k: v for k, v in conf.items() if k not in ("token", "secret", "password", "mail_pass", "mail_last_uid", "mail_uidvalidity", "inbox_token", "inbox_log")}
+    out["inbox_has_token"] = bool(conf.get("inbox_token"))
     out["mail_has_pass"] = bool(conf.get("mail_pass"))
     tok = conf.get("token") or ""
     out["has_token"] = bool(tok)
@@ -302,6 +303,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"data": agenda_load()})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
+        if path == "/api/inbox":
+            return self.send_json(200, {"log": load_conf().get("inbox_log") or []})
         if path == "/api/dico-firma":
             try:
                 with open(os.path.join(CONF_DIR, "dico_firma.json"), encoding="utf-8") as f:
@@ -383,6 +386,18 @@ class Handler(BaseHTTPRequestHandler):
                     json.dump(out, f)
                 os.replace(fp + ".tmp", fp)
             return self.send_json(200, {"ok": True})
+        if path == "/api/inbox/check":
+            conf = load_conf()
+            if not inbox_ready(conf):
+                return self.send_json(400, {"error": "Inserisci repository e token della casella, e collega Fatture in Cloud."})
+            try:
+                n = inbox_tick(conf)
+            except urllib.error.HTTPError as e:
+                msg = {401: "token GitHub non valido o scaduto", 403: "il token non ha il permesso Contents (lettura e scrittura) su questo repository", 404: "repository non trovato: controlla il nome e che il token lo veda"}.get(e.code, f"errore GitHub {e.code}")
+                return self.send_json(400, {"error": "Casella: " + msg + "."})
+            except Exception as e:
+                return self.send_json(502, {"error": f"Casella: {e}"})
+            return self.send_json(200, {"imported": n, "log": load_conf().get("inbox_log") or []})
         if path in ("/api/dico", "/api/dico/delete"):
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -444,9 +459,10 @@ class Handler(BaseHTTPRequestHandler):
         for k in ("token", "company_id", "company_name", "riba_account_id", "hourly_rate",
                   "notify_on", "notify_time", "notify_sdi", "vat_sub", "vat_fin", "vat_v",
                   "mail_user", "mail_pass", "mail_name", "mail_imap_host", "mail_imap_port",
-                  "mail_smtp_host", "mail_smtp_port", "mail_notify", "mail_sign"):
+                  "mail_smtp_host", "mail_smtp_port", "mail_notify", "mail_sign",
+                  "inbox_repo", "inbox_token", "inbox_on"):
             if k in data:
-                if k in ("token", "mail_pass"):
+                if k in ("token", "mail_pass", "inbox_token"):
                     v = (data[k] or "").strip()
                     if v:
                         conf[k] = v
@@ -462,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
                 conf.pop(k, None)
         if data.get("forget_token"):
             conf.pop("token", None)
+        if data.get("forget_inbox"):
+            conf.pop("inbox_token", None)
         if "new_password" in data and not self.is_loopback():
             return self.send_json(403, {"error": "La password si cambia solo dal Mac."})
         if "new_password" in data and not os.environ.get("APP_PASSWORD"):
@@ -680,6 +698,219 @@ def fic_list(conf, path, params):
             break
         page += 1
     return out
+
+
+# ---- casella da Claude: file di preventivi/ordini in un repository GitHub PRIVATO -------------
+# Claude mette i file .json in inbox/; Quadro li legge, crea il documento su Fatture in Cloud,
+# manda la notifica e cancella il file (se c'è un errore lo sposta in errori/).
+def inbox_ready(conf):
+    return bool(conf.get("inbox_repo") and conf.get("inbox_token") and conf.get("token") and conf.get("company_id")
+                and re.fullmatch(r"[\w.-]+/[\w.-]+", conf["inbox_repo"]))
+
+
+def gh_api(conf, method, path, data=None):
+    from urllib.parse import quote as _q
+    url = f"https://api.github.com/repos/{conf['inbox_repo']}/contents/" + _q(path)
+    body = json.dumps(data).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, method=method, headers={
+        "User-Agent": "Quadro", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": "Bearer " + conf["inbox_token"]})
+    if body is not None:
+        req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as r:
+        raw = r.read()
+    return json.loads(raw) if raw else {}
+
+
+def fic_send(conf, method, path, data):
+    req = urllib.request.Request(FIC_BASE + path, data=json.dumps({"data": data}).encode(), method=method)
+    req.add_header("Authorization", "Bearer " + conf["token"])
+    req.add_header("Accept", "application/json")
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=60, context=SSL_CTX) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read())
+            err = j.get("error") or {}
+            msg = err.get("message") if isinstance(err, dict) else str(err)
+            val = err.get("validation_result") if isinstance(err, dict) else None
+            if val:
+                msg = (msg or "") + " " + " ".join(str(x) for v in val.values() for x in (v if isinstance(v, list) else [v]))
+        except Exception:
+            msg = ""
+        ex = RuntimeError(f"Fatture in Cloud {e.code}: {msg or 'errore'}")
+        ex.code = e.code
+        raise ex
+
+
+def money_it(n):
+    s = f"{n:,.2f}"
+    return "€ " + s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def inbox_items(d, vat_id):
+    out = []
+    line = lambda name: {"name": name, "qty": 0, "net_price": 0, "vat": {"id": vat_id}}
+
+    def voci(lst):
+        sub = 0.0
+        for v in lst or []:
+            if not isinstance(v, dict) or not v.get("titolo"):
+                continue
+            qty, price = float(v.get("qta", 1)), float(v["prezzo"])
+            it = {"name": str(v["titolo"])[:500], "qty": qty, "net_price": round(price, 2), "vat": {"id": vat_id}}
+            if v.get("descrizione"):
+                it["description"] = str(v["descrizione"])
+            out.append(it)
+            sub += round(qty * price, 2)
+        return sub
+
+    for sez in d.get("sezioni") or []:
+        sotto = [g for g in (sez.get("sotto") or []) if g.get("voci")]
+        if not sez.get("voci") and not sotto:
+            continue
+        nome = sez.get("nome")
+        if nome:
+            out.append(line(str(nome).upper()))
+        tot = voci(sez.get("voci"))
+        for g in sotto:
+            if g.get("nome"):
+                out.append(line(str(g["nome"]).upper()))
+            st = voci(g.get("voci"))
+            tot += st
+            if g.get("nome"):
+                out.append(line(f"Totale {g['nome']}: {money_it(st)}"))
+        if nome:
+            out.append(line(f"Totale {nome}: {money_it(tot)}"))
+    if not any(i["qty"] for i in out):
+        raise ValueError("nel file non ci sono voci")
+    return out
+
+
+def inbox_vat(conf, d):
+    cid = conf["company_id"]
+    iva = str(d.get("iva", 22)).strip().lower()
+    if iva in ("sub", "subappalto"):
+        if conf.get("vat_sub"):
+            return int(conf["vat_sub"])
+        raise ValueError("aliquota subappalto non impostata in Quadro")
+    if iva in ("fin", "cliente finale", "finale"):
+        if conf.get("vat_fin"):
+            return int(conf["vat_fin"])
+        raise ValueError("aliquota cliente finale non impostata in Quadro")
+    val = float(iva.replace("%", "").replace(",", "."))
+    vats = (fic_get(conf, f"/c/{cid}/info/vat_types") or {}).get("data") or []
+    same = [v for v in vats if float(v.get("value") or 0) == val]
+    pick = next((v for v in same if not v.get("description")), None) or next((v for v in same if v.get("default")), None) or (same[0] if same else None)
+    if not pick:
+        raise ValueError(f"aliquota IVA {val:g}% non trovata in Fatture in Cloud")
+    return pick["id"]
+
+
+def inbox_client(conf, d):
+    cid = conf["company_id"]
+    name = str(d.get("cliente") or "").strip()
+    if not name:
+        raise ValueError("manca il cliente")
+    found = next((c for c in fic_list(conf, f"/c/{cid}/entities/clients", {"fields": "id,name"})
+                  if (c.get("name") or "").strip().lower() == name.lower()), None)
+    created = False
+    if not found:
+        luogo = str(d.get("luogo") or "")
+        data = {"name": name, "type": "person", "country": "Italia"}
+        city = re.split(r"\s+-\s+", luogo)[-1].strip() if luogo else ""
+        if city:
+            data["address_city"] = city
+        found = (fic_send(conf, "POST", f"/c/{cid}/entities/clients", data) or {}).get("data") or {}
+        created = True
+    full = (fic_get(conf, f"/c/{cid}/entities/clients/{int(found['id'])}") or {}).get("data") or {"id": found["id"], "name": name}
+    keep = ("id", "name", "vat_number", "tax_code", "address_street", "address_postal_code", "address_city", "address_province",
+            "address_extra", "country", "email", "certified_email", "ei_code", "type")
+    return {k: full.get(k) for k in keep if full.get(k) not in (None, "")}, created
+
+
+def inbox_import(conf, d):
+    cid = conf["company_id"]
+    if not isinstance(d, dict) or not d.get("sezioni"):
+        raise ValueError("file non valido")
+    typ = d.get("documento") or ("order" if re.search(r"contab|ordin", str(d.get("tipo") or ""), re.I) else "quote")
+    if typ not in ("quote", "order"):
+        raise ValueError("documento deve essere quote o order")
+    vat_id = inbox_vat(conf, d)
+    entity, created = inbox_client(conf, d)
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(d.get("data") or "").strip())
+    day = f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}" if m else date.today().isoformat()
+    items = inbox_items(d, vat_id)
+    data = {"type": typ, "entity": entity, "date": day, "items_list": items,
+            "visible_subject": (" ".join(x for x in (d.get("tipo"), d.get("titolo")) if x).strip() + (" – " + d["luogo"] if d.get("luogo") else ""))[:250]}
+    notes = list(d.get("note") or [])
+    if d.get("pagamento"):
+        notes += ["", "Pagamento: " + str(d["pagamento"])]
+    if notes:
+        data["notes"] = "<br>".join(html_escape("- " + n if n else "") for n in notes)
+    net = round(sum(i["qty"] * i["net_price"] for i in items), 2)
+    if typ == "order":
+        due = None
+        try:
+            due = ((fic_send(conf, "POST", f"/c/{cid}/issued_documents/totals", data) or {}).get("data") or {}).get("amount_due")
+        except Exception:
+            pass
+        data["payments_list"] = [{"amount": round(float(due), 2) if due is not None else net, "due_date": day, "status": "not_paid"}]
+    try:
+        res = fic_send(conf, "POST", f"/c/{cid}/issued_documents", data)
+    except RuntimeError as e:
+        if getattr(e, "code", 0) not in (400, 422):
+            raise
+        data["items_list"] = [dict(i, qty=1) if not i["qty"] and not i["net_price"] else i for i in items]
+        res = fic_send(conf, "POST", f"/c/{cid}/issued_documents", data)
+    doc = (res or {}).get("data") or {}
+    return {"type": typ, "id": doc.get("id"), "number": f"{doc.get('number', '')}{doc.get('numeration') or ''}",
+            "cliente": entity.get("name"), "net": net, "client_created": created}
+
+
+def inbox_log_add(entry):
+    conf = load_conf()
+    conf["inbox_log"] = ([entry] + list(conf.get("inbox_log") or []))[:30]
+    save_conf(conf)
+
+
+def inbox_tick(conf):
+    try:
+        files = gh_api(conf, "GET", "inbox")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            gh_api(conf, "GET", "")      # se manca anche il repository, qui esce l'errore vero
+            return 0
+        raise
+    n = 0
+    for f in sorted(files if isinstance(files, list) else [], key=lambda x: x.get("name", "")):
+        if f.get("type") != "file" or not f.get("name", "").endswith(".json"):
+            continue
+        meta = gh_api(conf, "GET", f["path"])
+        raw = base64.b64decode(meta.get("content") or "")
+        when = datetime.now().isoformat(timespec="seconds")
+        try:
+            r = inbox_import(conf, json.loads(raw.decode("utf-8")))
+            gh_api(conf, "DELETE", f["path"], {"message": f"Importato {f['name']}", "sha": meta["sha"]})
+            label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
+            notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""))
+            inbox_log_add({"when": when, "file": f["name"], "ok": True, **r})
+            n += 1
+        except Exception as e:
+            err = str(e)[:300]
+            try:
+                gh_api(conf, "PUT", "errori/" + f["name"], {"message": f"Errore su {f['name']}: {err}"[:200], "content": base64.b64encode(raw).decode()})
+            except Exception:
+                pass
+            try:
+                gh_api(conf, "DELETE", f["path"], {"message": f"Spostato in errori: {f['name']}", "sha": meta["sha"]})
+            except Exception:
+                pass
+            notify("Quadro", "File da Claude non importato", f"{f['name']}: {err}")
+            inbox_log_add({"when": when, "file": f["name"], "ok": False, "error": err})
+    return n
 
 
 def open_installments(docs):
@@ -1476,6 +1707,7 @@ def agenda_tick(conf):
 
 
 def notifier_loop():
+    last_inbox = 0.0
     last_sdi = 0.0
     last_mail = 0.0
     while True:
@@ -1498,6 +1730,13 @@ def notifier_loop():
                 agenda_tick(conf)
             except Exception as e:
                 sys.stderr.write(f"  [agenda] {e}\n")
+            conf = load_conf()
+            if inbox_ready(conf) and conf.get("inbox_on", True) and time.time() - last_inbox > 60:
+                last_inbox = time.time()
+                try:
+                    inbox_tick(conf)
+                except Exception as e:
+                    sys.stderr.write(f"  [casella] {e}\n")
             conf = load_conf()
             if conf.get("notify_on", True) and conf.get("token") and conf.get("company_id"):
                 now = datetime.now()

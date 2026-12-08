@@ -755,6 +755,23 @@ nav button.on .badge{background:#fff;color:var(--brand)}
         </div>
       </div>
     </div>
+    <div class="card" id="inboxCard">
+      <h2>Casella da Claude</h2>
+      <div class="body">
+        <p class="muted" style="margin-top:0">Claude mette qui i preventivi e le contabilità preparati dai tuoi brogliacci: Quadro li crea da solo su Fatture in Cloud (controllo ogni minuto) e ti manda una notifica. Serve un repository GitHub <b>privato</b> e un token che possa leggere e scrivere solo lì.</p>
+        <div class="grid">
+          <label class="f">Repository <input id="ibRepo" autocomplete="off" placeholder="giorgiopasto86/quadro-inbox"></label>
+          <label class="f">Token GitHub <input id="ibTok" type="password" autocomplete="new-password" placeholder="lascia vuoto per non cambiarlo"></label>
+        </div>
+        <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);margin-top:12px"><input type="checkbox" id="ibOn"> Importa da solo i file nuovi</label>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <button class="btn primary" id="ibSave">Salva e controlla adesso</button>
+          <button class="btn danger hidden" id="ibForget">Togli il token</button>
+        </div>
+        <div id="ibMsg" style="margin-top:12px"></div>
+        <div id="ibLog" style="margin-top:8px"></div>
+      </div>
+    </div>
     <div class="card hidden" id="notifCard">
       <h2 id="notifTitle">Notifiche sul Mac</h2>
       <div class="body">
@@ -821,7 +838,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -913,7 +930,7 @@ function setTab(t){
 function renderMonth(){ const [y,m] = S.month.split("-").map(Number); $("#mLabel").textContent = `${MESI[m-1]} ${y}`; }
 async function refresh(force){
   renderMonth();
-  if (S.tab === "set") renderMailSettings();
+  if (S.tab === "set") { renderMailSettings(); renderInbox(); }
   if (S.tab === "home") { try { await renderToday(force); } catch (e) { toast(e.message, true); } return; }
   if (S.tab === "ag") { try { await renderAg(force); } catch (e) { showMsg("#agMsg", esc(e.message)); } return; }
   if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
@@ -1318,7 +1335,7 @@ $("#updGo").onclick = async () => {
 };
 async function renderSettings(){
   renderUpdate(false);
-  renderLan(); renderNotif(); renderMailSettings();
+  renderLan(); renderNotif(); renderMailSettings(); renderInbox();
   if (S.conf.company_id) { loadRef().then(renderVatSettings).catch(() => {}); }
   $("#tokState").innerHTML = S.conf.has_token ? `Token salvato (${esc(S.conf.token_hint)}). Per cambiarlo incollane uno nuovo.` : `Nessun token salvato: segui i passi qui sotto.`;
   if (S.conf.token_from_env) { $("#tokState").textContent = `Token impostato sul server (${S.conf.token_hint}). Si cambia dal pannello dell'hosting.`; }
@@ -2336,6 +2353,33 @@ function composeMail(mode, preset){
   const ta = $("#cBody"); ta.value = body;
   setTimeout(() => { const f = to ? ta : $("#cTo"); f.focus(); if (f === ta) ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 80);
 }
+function renderInbox(log){
+  const c = S.conf;
+  $("#ibRepo").value = c.inbox_repo || "giorgiopasto86/quadro-inbox";
+  $("#ibTok").placeholder = c.inbox_has_token ? "token salvato: lascia vuoto per non cambiarlo" : "incolla qui il token";
+  $("#ibOn").checked = c.inbox_on !== false;
+  $("#ibForget").classList.toggle("hidden", !c.inbox_has_token);
+  const show = l => { $("#ibLog").innerHTML = (l || []).length ? `<div style="font-weight:600;margin-bottom:6px">Ultimi file</div><table><tbody>${l.slice(0, 10).map(x => `<tr>
+      <td style="width:120px">${esc(dIt(x.when.slice(0,10)))} ${esc(x.when.slice(11,16))}</td>
+      <td>${x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}</div>`
+                 : `<span class="tag late">non importato</span> ${esc(x.file)}<div class="sub">${esc(x.error || "")}</div>`}</td>
+      <td class="num">${x.ok ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
+  if (log) show(log); else fetch("api/inbox").then(r => r.json()).then(j => show(j.log)).catch(() => {});
+}
+$("#ibSave").onclick = async () => {
+  $("#ibSave").disabled = true; showMsg("#ibMsg", "");
+  try {
+    const patch = { inbox_repo: $("#ibRepo").value.trim(), inbox_on: $("#ibOn").checked };
+    if ($("#ibTok").value.trim()) patch.inbox_token = $("#ibTok").value.trim();
+    await saveConf(patch); $("#ibTok").value = "";
+    const r = await fetch("api/inbox/check", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) showMsg("#ibMsg", esc(j.error || `Errore ${r.status}`));
+    else showMsg("#ibMsg", j.imported ? `Importati ${j.imported} file.` : "Collegamento a posto: per ora la casella è vuota.", "ok");
+    renderInbox(j.log);
+  } finally { $("#ibSave").disabled = false; }
+};
+$("#ibForget").onclick = async () => { await saveConf({ forget_inbox: true }); renderInbox(); toast("Token della casella tolto."); };
 function renderMailSettings(){
   const c = S.conf;
   $("#mUser").value = c.mail_user || ""; $("#mName").value = c.mail_name || "PGE Impianti Elettrici"; $("#mSign").value = c.mail_sign || "";
