@@ -1,0 +1,1482 @@
+#!/usr/bin/env python3
+"""Quadro (PGE) - ponte tra la pagina e Fatture in Cloud.
+
+Funziona in due modi:
+- sul Mac: risponde solo al Mac (127.0.0.1), nessuna password richiesta;
+- online (es. Render): risponde a tutti, ma serve la password APP_PASSWORD.
+
+Il token di Fatture in Cloud non viene mai mandato al browser.
+Solo libreria standard di Python.
+
+Variabili d'ambiente (tutte facoltative in locale):
+  FIC_TOKEN        token di Fatture in Cloud (altrimenti si inserisce in Impostazioni)
+  FIC_COMPANY_ID   id azienda (altrimenti si sceglie in Impostazioni)
+  RIBA_ACCOUNT_ID  conto predefinito per le RiBa
+  APP_PASSWORD     password di accesso (obbligatoria online)
+  SECRET_KEY       chiave per firmare la sessione (consigliata online)
+  PORT             porta (online la imposta il servizio di hosting)
+  HOST             0.0.0.0 online; in locale 127.0.0.1
+"""
+import base64
+import hashlib
+import hmac
+import json
+import subprocess
+from datetime import date, datetime, timedelta
+import os
+import secrets
+import socket
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+ADDON = bool(os.environ.get("PGE_ADDON"))          # componente aggiuntivo di Home Assistant
+INGRESS_IP = os.environ.get("PGE_INGRESS_IP", "172.30.32.2")
+ONLINE = bool(os.environ.get("PORT")) and not os.environ.get("PGE_LOCAL") and not ADDON
+PORT = int(os.environ.get("PGE_PORT") or os.environ.get("PORT") or "8765")
+HOST = os.environ.get("HOST") or ("0.0.0.0" if (ONLINE or ADDON) else "127.0.0.1")
+FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip("/")
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
+CONF_FILE = os.path.join(CONF_DIR, "config.json")
+VERSION = 13
+MAX_BODY = 25 * 1024 * 1024
+SESSION_DAYS = 30
+STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/index.html": ("index.html", "text/html; charset=utf-8"),
+          "/manifest.json": ("manifest.json", "application/manifest+json"),
+          "/icon.png": ("icon.png", "image/png"),
+          "/logo.png": ("logo.png", "image/png")}
+
+
+def ssl_context():
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+SSL_CTX = ssl_context()
+LOCK = threading.Lock()
+
+
+def load_conf():
+    try:
+        with open(CONF_FILE, encoding="utf-8") as f:
+            conf = json.load(f)
+    except Exception:
+        conf = {}
+    # le variabili d'ambiente hanno la precedenza
+    if os.environ.get("FIC_TOKEN"):
+        conf["token"] = os.environ["FIC_TOKEN"].strip()
+        conf["token_from_env"] = True
+    if os.environ.get("FIC_COMPANY_ID") and not conf.get("company_id"):
+        conf["company_id"] = int(os.environ["FIC_COMPANY_ID"])
+    if os.environ.get("RIBA_ACCOUNT_ID") and not conf.get("riba_account_id"):
+        conf["riba_account_id"] = int(os.environ["RIBA_ACCOUNT_ID"])
+    if os.environ.get("HOURLY_RATE") and not conf.get("hourly_rate"):
+        conf["hourly_rate"] = float(os.environ["HOURLY_RATE"].replace(",", "."))
+    return conf
+
+
+def save_conf(conf):
+    conf = {k: v for k, v in conf.items() if k != "token_from_env"}
+    if os.environ.get("FIC_TOKEN"):
+        conf.pop("token", None)
+    with LOCK:
+        os.makedirs(CONF_DIR, exist_ok=True)
+        tmp = CONF_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(conf, f, indent=2)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, CONF_FILE)
+
+
+def password():
+    return os.environ.get("APP_PASSWORD") or load_conf().get("password") or ""
+
+
+def secret_key():
+    k = os.environ.get("SECRET_KEY")
+    if k:
+        return k.encode()
+    conf = load_conf()
+    if not conf.get("secret"):
+        conf["secret"] = secrets.token_hex(32)
+        save_conf(conf)
+    return conf["secret"].encode()
+
+
+def make_session():
+    exp = str(int(time.time()) + SESSION_DAYS * 86400)
+    # la firma dipende anche dalla password: cambiandola, si esce ovunque
+    sig = hmac.new(secret_key(), (exp + password()).encode(), hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def check_session(val):
+    try:
+        exp, sig = val.split(".", 1)
+        if int(exp) < time.time():
+            return False
+        good = hmac.new(secret_key(), (exp + password()).encode(), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig, good)
+    except Exception:
+        return False
+
+
+def public_conf(conf):
+    out = {k: v for k, v in conf.items() if k not in ("token", "secret", "password", "mail_pass", "mail_last_uid", "mail_uidvalidity")}
+    out["mail_has_pass"] = bool(conf.get("mail_pass"))
+    tok = conf.get("token") or ""
+    out["has_token"] = bool(tok)
+    out["token_hint"] = ("…" + tok[-4:]) if len(tok) > 8 else ""
+    out["online"] = ONLINE
+    out["has_password"] = bool(password())
+    out["lan_url"] = lan_url()
+    out["lan_open"] = HOST != "127.0.0.1"
+    return out
+
+
+def lan_url():
+    if ONLINE or HOST == "127.0.0.1":
+        return ""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return f"http://{ip}:{PORT}/" if not ip.startswith("127.") else ""
+    except Exception:
+        return ""
+
+
+FAILS = {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "PGE/2.0"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("  " + (fmt % args) + "\n")
+
+    # ---- risposte -------------------------------------------------------
+    def common_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN" if ADDON else "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if ONLINE:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+
+    def send_json(self, status, obj, cookie=None):
+        body = json.dumps(obj).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
+        self.common_headers()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            raise ValueError("troppo grande")
+        return self.rfile.read(n) if n else b""
+
+    def client_ip(self):
+        fwd = self.headers.get("X-Forwarded-For")
+        return (fwd.split(",")[0].strip() if fwd and ONLINE else self.client_address[0])
+
+    # ---- sicurezza ------------------------------------------------------
+    def cookie(self, name):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == name:
+                return v
+        return None
+
+    def is_loopback(self):
+        return not ONLINE and not ADDON and self.client_address[0] in ("127.0.0.1", "::1")
+
+    def from_ingress(self):
+        # in Home Assistant si entra solo dal pannello (ingress), già protetto dal login di HA
+        return ADDON and self.client_address[0] == INGRESS_IP
+
+    def trusted(self):
+        return self.is_loopback() or self.from_ingress()
+
+    def authed(self):
+        if ADDON:
+            return self.from_ingress()
+        # Sul Mac stesso si entra sempre; da altri dispositivi servono password e accesso.
+        if self.is_loopback():
+            return True
+        if not password():
+            return False
+        return check_session(self.cookie("pge_s") or "")
+
+    def host_ok(self):
+        if ADDON:
+            return self.from_ingress()
+        if ONLINE or self.is_loopback():
+            return True
+        # dal Wi-Fi: solo se sul Mac è stata impostata una password
+        return bool(password())
+
+    def origin_ok(self):
+        if ADDON:
+            return self.from_ingress()
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        host = self.headers.get("Host") or ""
+        return urlsplit(origin).netloc == host
+
+    # ---- routing --------------------------------------------------------
+    def do_OPTIONS(self):
+        if urlsplit(self.path).path == "/xfer.b64" and self.is_loopback():
+            self.send_response(204)
+            self.xfer_headers()
+            self.end_headers()
+            return
+        self.send_response(405)
+        self.end_headers()
+
+    def xfer_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def do_GET(self):
+        if urlsplit(self.path).path == "/xfer.b64" and self.is_loopback():
+            # passaggio temporaneo di un pacchetto verso Home Assistant (solo dal Mac stesso)
+            fp = os.path.join(APP_DIR, "xfer.b64")
+            if not os.path.exists(fp):
+                return self.send_json(404, {"error": "niente da passare"})
+            body = open(fp, "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.xfer_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if not self.host_ok():
+            return self.send_json(403, {"error": "host non consentito"})
+        path = urlsplit(self.path).path
+        if path in STATIC:
+            return self.serve_file(*STATIC[path])
+        if path == "/api/session":
+            return self.send_json(200, {"authed": self.authed(), "online": ONLINE, "v": VERSION, "addon": ADDON,
+                                        "has_password": bool(password()) and not ADDON, "on_mac": self.is_loopback()})
+        if not self.authed():
+            return self.send_json(401, {"error": "login", "login": True})
+        if path == "/api/config":
+            return self.send_json(200, public_conf(load_conf()))
+        if path.startswith("/fic/"):
+            return self.proxy("GET")
+        if path.startswith("/api/mail/"):
+            return self.mail_get_route(path)
+        if path == "/api/update":
+            return self.send_json(200, update_check(force="force" in (urlsplit(self.path).query or "")))
+        if path == "/api/dico":
+            return self.send_json(200, {"data": dico_list()})
+        if path == "/api/dico-firma":
+            try:
+                with open(os.path.join(CONF_DIR, "dico_firma.json"), encoding="utf-8") as f:
+                    return self.send_json(200, json.load(f))
+            except OSError:
+                return self.send_json(200, {})
+        if path.startswith("/api/dico/"):
+            try:
+                with open(dico_path(path.rsplit("/", 1)[1]), encoding="utf-8") as f:
+                    return self.send_json(200, {"data": json.load(f)})
+            except (ValueError, OSError):
+                return self.send_json(404, {"error": "DiCo non trovata"})
+        self.send_json(404, {"error": "non trovato"})
+
+    def do_POST(self):
+        if not self.host_ok() or not self.origin_ok():
+            return self.send_json(403, {"error": "origine non consentita"})
+        path = urlsplit(self.path).path
+        if path == "/api/login":
+            return self.login()
+        if path == "/api/logout":
+            return self.send_json(200, {"ok": True}, cookie="pge_s=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
+        if not self.authed():
+            return self.send_json(401, {"error": "login", "login": True})
+        if path == "/api/config":
+            return self.set_config()
+        if path == "/api/update":
+            try:
+                v = update_apply()
+            except Exception as e:
+                return self.send_json(200, {"ok": False, "error": str(e)})
+            self.send_json(200, {"ok": True, "version": v})
+            threading.Timer(1.0, update_restart).start()
+            return
+        if path == "/api/notify-test":
+            if not self.trusted():
+                return self.send_json(403, {"error": "solo dal Mac"})
+            try:
+                msgs = daily_messages(load_conf())
+            except Exception as e:
+                return self.send_json(200, {"ok": False, "error": str(e)})
+            if not msgs:
+                msgs = [("Quadro", "Prova", "Le notifiche funzionano. Oggi non c'è niente in scadenza.")]
+            for m in msgs:
+                notify(*m)
+            return self.send_json(200, {"ok": True, "sent": len(msgs)})
+        if path.startswith("/fic/"):
+            return self.proxy("POST")
+        if path.startswith("/api/mail/"):
+            return self.mail_post_route(path)
+        if path == "/api/dico-firma":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+            except ValueError:
+                return self.send_json(400, {"error": "immagine troppo grande"})
+            out = {}
+            for k in ("timbro", "firma"):
+                v = data.get(k)
+                if v and not (isinstance(v, str) and v.startswith("data:image/png;base64,") and len(v) < 2_500_000):
+                    return self.send_json(400, {"error": "immagine non valida"})
+                if v:
+                    out[k] = v
+            with LOCK:
+                os.makedirs(CONF_DIR, exist_ok=True)
+                fp = os.path.join(CONF_DIR, "dico_firma.json")
+                with open(fp + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(out, f)
+                os.replace(fp + ".tmp", fp)
+            return self.send_json(200, {"ok": True})
+        if path in ("/api/dico", "/api/dico/delete"):
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                if path == "/api/dico":
+                    return self.send_json(200, {"data": dico_save(data)})
+                os.remove(dico_path(data.get("id")))
+                return self.send_json(200, {"ok": True})
+            except FileNotFoundError:
+                return self.send_json(404, {"error": "DiCo non trovata"})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+        self.send_json(404, {"error": "non trovato"})
+
+    def do_PUT(self):
+        return self.mutate("PUT")
+
+    def do_DELETE(self):
+        return self.mutate("DELETE")
+
+    def mutate(self, method):
+        if not self.host_ok() or not self.origin_ok():
+            return self.send_json(403, {"error": "origine non consentita"})
+        if not self.authed():
+            return self.send_json(401, {"error": "login", "login": True})
+        if urlsplit(self.path).path.startswith("/fic/"):
+            return self.proxy(method)
+        self.send_json(404, {"error": "non trovato"})
+
+    def login(self):
+        ip = self.client_ip()
+        n, t = FAILS.get(ip, (0, 0))
+        if n >= 5 and time.time() - t < 300:
+            return self.send_json(429, {"error": "Troppi tentativi: riprova tra 5 minuti."})
+        try:
+            data = json.loads(self.read_body() or b"{}")
+        except ValueError:
+            return self.send_json(400, {"error": "richiesta non valida"})
+        pw = password()
+        given = str(data.get("password") or "")
+        if not pw:
+            if self.is_loopback():
+                return self.send_json(200, {"ok": True})
+            return self.send_json(403, {"error": "Prima imposta la password sul Mac, in Impostazioni."})
+        if not hmac.compare_digest(given.encode(), pw.encode()):
+            FAILS[ip] = (n + 1, time.time())
+            time.sleep(1)
+            return self.send_json(401, {"error": "Password sbagliata."})
+        FAILS.pop(ip, None)
+        secure = "; Secure" if ONLINE else ""
+        cookie = f"pge_s={make_session()}; Path=/; Max-Age={SESSION_DAYS*86400}; HttpOnly; SameSite=Strict{secure}"
+        return self.send_json(200, {"ok": True}, cookie=cookie)
+
+    def set_config(self):
+        try:
+            data = json.loads(self.read_body() or b"{}")
+        except ValueError:
+            return self.send_json(400, {"error": "JSON non valido"})
+        conf = load_conf()
+        for k in ("token", "company_id", "company_name", "riba_account_id", "hourly_rate",
+                  "notify_on", "notify_time", "notify_sdi", "vat_sub", "vat_fin", "vat_v",
+                  "mail_user", "mail_pass", "mail_name", "mail_imap_host", "mail_imap_port",
+                  "mail_smtp_host", "mail_smtp_port", "mail_notify", "mail_sign"):
+            if k in data:
+                if k in ("token", "mail_pass"):
+                    v = (data[k] or "").strip()
+                    if v:
+                        conf[k] = v
+                else:
+                    conf[k] = data[k]
+        if "mail_user" in data and data.get("mail_user") != load_conf().get("mail_user"):
+            conf.pop("mail_last_uid", None)
+        if data.get("forget_mail"):
+            for k in ("mail_user", "mail_pass", "mail_last_uid", "mail_uidvalidity"):
+                conf.pop(k, None)
+        if data.get("forget_token"):
+            conf.pop("token", None)
+        if "new_password" in data and not self.is_loopback():
+            return self.send_json(403, {"error": "La password si cambia solo dal Mac."})
+        if "new_password" in data and not os.environ.get("APP_PASSWORD"):
+            np = str(data["new_password"] or "")
+            if np and len(np) < 8:
+                return self.send_json(400, {"error": "La password deve avere almeno 8 caratteri."})
+            if np:
+                conf["password"] = np
+            else:
+                conf.pop("password", None)
+        save_conf(conf)
+        conf = load_conf()
+        cookie = None
+        if "new_password" in data and password() and not self.is_loopback():
+            secure = "; Secure" if ONLINE else ""
+            cookie = f"pge_s={make_session()}; Path=/; Max-Age={SESSION_DAYS*86400}; HttpOnly; SameSite=Strict{secure}"
+        return self.send_json(200, public_conf(conf), cookie=cookie)
+
+    # ---- posta ----------------------------------------------------------
+    def mail_get_route(self, path):
+        from urllib.parse import parse_qs
+        qs = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+        conf = load_conf()
+        try:
+            if path == "/api/mail/list":
+                before = qs.get("before")
+                return self.send_json(200, mail_list(conf, qs.get("folder") or "INBOX",
+                                                     int(before) if before and before.isdigit() else None,
+                                                     40, qs.get("q") or ""))
+            if path == "/api/mail/docpdf":
+                files = fic_doc_files(conf, int(qs["id"]), True, False, qs.get("name") or "")
+                name, ctype, raw = files[0]
+                from urllib.parse import quote
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{quote(name)}")
+                self.common_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            if path == "/api/mail/unseen":
+                return self.send_json(200, {"unseen": mail_unseen(conf)})
+            if path == "/api/mail/msg":
+                return self.send_json(200, mail_get(conf, qs.get("folder") or "INBOX", int(qs["uid"])))
+            if path == "/api/mail/att":
+                name, ctype, raw = mail_attachment(conf, qs.get("folder") or "INBOX", int(qs["uid"]), int(qs["i"]))
+                from urllib.parse import quote
+                safe = re.sub(r'[^\w.\- ]', "_", name) or "allegato"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype if re.fullmatch(r"[\w.+-]+/[\w.+-]+", ctype) else "application/octet-stream")
+                self.send_header("Content-Length", str(len(raw)))
+                disp = "inline" if ctype in ("application/pdf", "image/png", "image/jpeg", "image/gif", "text/plain") else "attachment"
+                self.send_header("Content-Disposition", f"{disp}; filename=\"{safe}\"; filename*=UTF-8''{quote(name)}")
+                self.send_header("Content-Security-Policy", "sandbox")
+                self.common_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+        except (KeyError, ValueError):
+            return self.send_json(400, {"error": "richiesta non valida"})
+        except MailError as e:
+            return self.send_json(400, {"error": str(e)})
+        except Exception as e:
+            return self.send_json(502, {"error": f"Errore posta: {e}"})
+        self.send_json(404, {"error": "non trovato"})
+
+    def mail_post_route(self, path):
+        try:
+            data = json.loads(self.read_body() or b"{}")
+        except ValueError:
+            return self.send_json(400, {"error": "richiesta non valida o troppo grande"})
+        conf = load_conf()
+        try:
+            if path == "/api/mail/send":
+                return self.send_json(200, mail_send(conf, data))
+            if path == "/api/mail/flag":
+                flag = {"seen": "\\Seen", "flagged": "\\Flagged"}[data["flag"]]
+                mail_set_flag(conf, data.get("folder") or "INBOX", int(data["uid"]), flag, bool(data.get("on")))
+                return self.send_json(200, {"ok": True})
+            if path == "/api/mail/trash":
+                mail_trash(conf, data.get("folder") or "INBOX", int(data["uid"]))
+                return self.send_json(200, {"ok": True})
+            if path == "/api/mail/test":
+                return self.send_json(200, mail_test(conf))
+        except (KeyError, ValueError, TypeError):
+            return self.send_json(400, {"error": "richiesta non valida"})
+        except MailError as e:
+            return self.send_json(400, {"error": str(e)})
+        except Exception as e:
+            return self.send_json(502, {"error": f"Errore posta: {e}"})
+        self.send_json(404, {"error": "non trovato"})
+
+    def serve_file(self, name, ctype):
+        try:
+            with open(os.path.join(APP_DIR, name), "rb") as f:
+                body = f.read()
+        except OSError:
+            return self.send_json(404, {"error": "file mancante"})
+        ing = self.headers.get("X-Ingress-Path")
+        if name == "index.html" and ing and ing.startswith("/") and '"' not in ing and "<" not in ing:
+            body = body.replace(b"<head>", b'<head>\n<base href="' + ing.rstrip("/").encode() + b'/">', 1)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.common_headers()
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ---- ponte verso Fatture in Cloud ------------------------------------
+    def proxy(self, method):
+        conf = load_conf()
+        token = conf.get("token")
+        if not token:
+            return self.send_json(401, {"error": "Token mancante: inseriscilo in Impostazioni."})
+        rest = self.path[len("/fic"):]
+        url = FIC_BASE + rest
+        try:
+            body = self.read_body() if method in ("POST", "PUT") else None
+        except ValueError:
+            return self.send_json(413, {"error": "File troppo grande."})
+        req = urllib.request.Request(url, data=body, method=method)
+        req.add_header("Authorization", "Bearer " + token)
+        req.add_header("Accept", "application/json")
+        if body is not None:
+            req.add_header("Content-Type", self.headers.get("Content-Type") or "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=90, context=SSL_CTX) as r:
+                status, raw, ctype = r.status, r.read(), r.headers.get("Content-Type")
+        except urllib.error.HTTPError as e:
+            status, raw, ctype = e.code, e.read(), e.headers.get("Content-Type")
+        except urllib.error.URLError as e:
+            return self.send_json(502, {"error": f"Fatture in Cloud non raggiungibile: {e.reason}"})
+        except Exception as e:
+            return self.send_json(502, {"error": f"Errore di rete: {e}"})
+        self.send_response(status)
+        self.send_header("Content-Type", ctype or "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.common_headers()
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+# ---------- notifiche sul Mac ----------------------------------------------
+def ha_call(method, path, data=None):
+    tok = os.environ.get("SUPERVISOR_TOKEN")
+    if not tok:
+        raise RuntimeError("SUPERVISOR_TOKEN mancante")
+    req = urllib.request.Request(os.environ.get("PGE_SUPERVISOR_URL", "http://supervisor") + "/core/api" + path, method=method,
+                                 data=json.dumps(data).encode() if data is not None else None)
+    req.add_header("Authorization", "Bearer " + tok)
+    req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
+
+
+def ha_notify_targets():
+    opt = {}
+    try:
+        with open("/data/options.json", encoding="utf-8") as f:
+            opt = json.load(f)
+    except Exception:
+        pass
+    wanted = [x.strip().replace("notify.", "") for x in str(opt.get("notify_service") or "").split(",") if x.strip()]
+    if wanted:
+        return wanted
+    out = []
+    for d in ha_call("GET", "/services") or []:
+        if d.get("domain") == "notify":
+            out += [k for k in (d.get("services") or {}) if k.startswith("mobile_app_")]
+    return out
+
+
+def notify(title, subtitle, body):
+    sys.stderr.write(f"  [notifica] {title} | {subtitle} | {body}\n")
+    if ADDON:
+        try:
+            for svc in ha_notify_targets():
+                ha_call("POST", f"/services/notify/{svc}", {"title": title, "message": f"{subtitle}: {body}" if subtitle else body})
+        except Exception as e:
+            sys.stderr.write(f"  [notifiche] Home Assistant: {e}\n")
+        return
+    if sys.platform != "darwin":
+        return
+    q = lambda t: '"' + str(t).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    script = f"display notification {q(body)} with title {q(title)} subtitle {q(subtitle)} sound name \"Glass\""
+    try:
+        subprocess.run(["/usr/bin/osascript", "-e", script], timeout=10, check=False)
+    except Exception:
+        pass
+
+
+def fic_get(conf, path, params=None):
+    from urllib.parse import urlencode
+    url = FIC_BASE + path + ("?" + urlencode(params) if params else "")
+    req = urllib.request.Request(url)
+    req.add_header("Authorization", "Bearer " + conf["token"])
+    req.add_header("Accept", "application/json")
+    with urllib.request.urlopen(req, timeout=60, context=SSL_CTX) as r:
+        return json.loads(r.read())
+
+
+def fic_list(conf, path, params):
+    out, page = [], 1
+    while page <= 50:
+        j = fic_get(conf, path, dict(params, page=page, per_page=100))
+        out.extend(j.get("data") or [])
+        if page >= (j.get("last_page") or 1):
+            break
+        page += 1
+    return out
+
+
+def open_installments(docs):
+    rows = []
+    for d in docs:
+        for p in d.get("payments_list") or []:
+            if p.get("status") not in ("paid", "reversed") and p.get("due_date"):
+                rows.append((p["due_date"], float(p.get("amount") or 0), (d.get("entity") or {}).get("name") or ""))
+    return rows
+
+
+def ns(n):
+    return "1 scadenza" if n == 1 else f"{n} scadenze"
+
+
+def cap(t):
+    return t[:1].upper() + t[1:]
+
+
+def euro(n):
+    s = f"{n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return s + " €"
+
+
+def daily_messages(conf):
+    if not conf.get("token") or not conf.get("company_id"):
+        return []
+    cid = conf["company_id"]
+    today = date.today()
+    t = today.isoformat()
+    week_end = (today + timedelta(days=6 - today.weekday())).isoformat()
+    q = {"fieldset": "detailed", "q": "next_due_date is not null"}
+    pay = open_installments(fic_list(conf, f"/c/{cid}/received_documents", dict(q, type="expense")))
+    inc = open_installments(fic_list(conf, f"/c/{cid}/issued_documents", dict(q, type="invoice")))
+    msgs = []
+    p_today = [r for r in pay if r[0] == t]
+    p_week = [r for r in pay if t < r[0] <= week_end]
+    p_late = [r for r in pay if r[0] < t]
+    parts = []
+    if p_today:
+        parts.append(f"oggi {ns(len(p_today))} per {euro(sum(r[1] for r in p_today))}")
+    if p_week:
+        parts.append(f"in settimana {ns(len(p_week))} per {euro(sum(r[1] for r in p_week))}")
+    if p_late:
+        parts.append(f"in arretrato {ns(len(p_late))} per {euro(sum(r[1] for r in p_late))}")
+    if parts:
+        msgs.append(("Quadro · Da pagare", "Scadenze fornitori", cap("; ".join(parts)) + "."))
+    i_late = [r for r in inc if r[0] < t]
+    i_today = [r for r in inc if r[0] == t]
+    parts = []
+    if i_today:
+        parts.append(f"oggi in scadenza {ns(len(i_today))} per {euro(sum(r[1] for r in i_today))}")
+    if i_late:
+        names = sorted({r[2] for r in i_late})
+        who = ", ".join(names[:3]) + (f" e altri {len(names) - 3}" if len(names) > 3 else "")
+        parts.append(f"in ritardo {ns(len(i_late))} per {euro(sum(r[1] for r in i_late))} ({who})")
+    if parts:
+        msgs.append(("Quadro · Da incassare", "Fatture clienti", cap("; ".join(parts)) + "."))
+    return msgs
+
+
+SDI_BAD = ("error", "discarded", "rejected", "manual_rejected")
+
+
+def sdi_messages(conf):
+    if not conf.get("token") or not conf.get("company_id"):
+        return [], []
+    cid = conf["company_id"]
+    since = (date.today() - timedelta(days=60)).isoformat()
+    seen = set(conf.get("sdi_notified") or [])
+    msgs, new = [], []
+    for typ in ("invoice", "credit_note"):
+        for d in fic_list(conf, f"/c/{cid}/issued_documents", {"type": typ, "fieldset": "detailed", "q": f"date >= '{since}'"}):
+            if d.get("e_invoice") and d.get("ei_status") in SDI_BAD and d["id"] not in seen:
+                new.append(d["id"])
+                n = f"{d.get('number') or ''}{d.get('numeration') or ''}"
+                msgs.append(("Quadro · SdI", "Fattura scartata", f"La fattura n. {n} a {(d.get('entity') or {}).get('name', '')} è stata scartata dallo SdI. Aprila in Documenti per vedere il motivo."))
+    return msgs, new
+
+
+
+# ---------- posta (IMAP / SMTP) ---------------------------------------------
+import email
+import email.policy
+import email.utils
+import imaplib
+import re
+import smtplib
+from email.header import decode_header, make_header
+from email.message import EmailMessage
+from html import escape as html_escape
+
+MAIL_DEFAULTS = {"mail_imap_host": "mail.webador.com", "mail_imap_port": 993,
+                 "mail_smtp_host": "mail.webador.com", "mail_smtp_port": 587}
+MAIL_LOCK = threading.Lock()
+
+
+class MailError(Exception):
+    pass
+
+
+def mail_conf(conf):
+    c = dict(MAIL_DEFAULTS)
+    for k in ("mail_user", "mail_pass", "mail_name", "mail_imap_host", "mail_imap_port",
+              "mail_smtp_host", "mail_smtp_port", "mail_sign"):
+        if conf.get(k) not in (None, ""):
+            c[k] = conf[k]
+    return c
+
+
+def mail_ready(conf):
+    return bool(conf.get("mail_user") and conf.get("mail_pass"))
+
+
+def hdr(v):
+    if not v:
+        return ""
+    try:
+        return str(make_header(decode_header(str(v)))).replace("\r", "").replace("\n", " ").strip()
+    except Exception:
+        return str(v)
+
+
+def imap_open(conf):
+    c = mail_conf(conf)
+    if not mail_ready(conf):
+        raise MailError("Mail non configurata: inserisci indirizzo e password in Impostazioni.")
+    try:
+        M = imaplib.IMAP4_SSL(c["mail_imap_host"], int(c["mail_imap_port"]), ssl_context=SSL_CTX, timeout=25)
+    except Exception as e:
+        raise MailError(f"Server posta non raggiungibile ({c['mail_imap_host']}): {e}")
+    try:
+        M.login(c["mail_user"], c["mail_pass"])
+    except imaplib.IMAP4.error:
+        try:
+            M.logout()
+        except Exception:
+            pass
+        raise MailError("Accesso alla posta rifiutato: controlla indirizzo e password in Impostazioni.")
+    return M
+
+
+def q(name):
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+LIST_RE = re.compile(r'\((?P<flags>[^)]*)\) (?P<sep>"[^"]*"|NIL) (?P<name>.+)')
+
+
+def imap_folders(M):
+    typ, data = M.list()
+    out = []
+    for raw in data or []:
+        if not raw:
+            continue
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        m = LIST_RE.match(line)
+        if not m:
+            continue
+        name = m.group("name").strip()
+        if name.startswith('"') and name.endswith('"'):
+            name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        flags = m.group("flags").lower()
+        if "\\noselect" in flags:
+            continue
+        out.append((name, flags))
+    return out
+
+
+def find_folder(M, kind):
+    names = {"sent": ["sent", "inviata", "posta inviata", "sent items", "sent messages", "inviati", "elementi inviati"],
+             "trash": ["trash", "cestino", "deleted", "deleted items", "deleted messages", "posta eliminata", "elementi eliminati"]}[kind]
+    folders = imap_folders(M)
+    for name, flags in folders:
+        if "\\" + kind in flags:
+            return name
+    for want in names:
+        for name, flags in folders:
+            base = re.split(r"[./]", name)[-1].lower()
+            if base == want:
+                return name
+    return None
+
+
+def resolve_folder(M, folder):
+    if folder in ("", "INBOX", None):
+        return "INBOX"
+    if folder in ("sent", "trash"):
+        f = find_folder(M, folder)
+        if not f:
+            raise MailError("Cartella non trovata sul server.")
+        return f
+    raise MailError("Cartella non valida.")
+
+
+def addr_list(v):
+    return [{"name": hdr(n), "email": a} for n, a in email.utils.getaddresses([str(v or "")]) if a]
+
+
+def mail_list(conf, folder="INBOX", before=None, limit=40, search=""):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            name = resolve_folder(M, folder)
+            typ, _ = M.select(q(name), readonly=True)
+            if typ != "OK":
+                raise MailError("Impossibile aprire la cartella.")
+            crit = ["ALL"]
+            if search:
+                s = search.replace('"', "").strip()[:80]
+                crit = ["OR", "OR", "FROM", q(s), "SUBJECT", q(s), "TO", q(s)]
+                try:
+                    s.encode("ascii")
+                except UnicodeEncodeError:
+                    crit = ["ALL"]
+            typ, data = M.uid("SEARCH", *crit)
+            uids = [int(x) for x in (data[0] or b"").split()] if data else []
+            uids.sort()
+            if before:
+                uids = [u for u in uids if u < int(before)]
+            page = uids[-limit:]
+            typ, d2 = M.uid("SEARCH", "UNSEEN")
+            unseen = len((d2[0] or b"").split()) if d2 and folder in ("", "INBOX", None) else 0
+            rows = []
+            if page:
+                typ, data = M.uid("FETCH", ",".join(map(str, page)),
+                                  "(UID FLAGS RFC822.SIZE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])")
+                cur = {}
+                for part in data or []:
+                    if isinstance(part, tuple):
+                        meta = part[0].decode("utf-8", "replace")
+                        h = email.message_from_bytes(part[1], policy=email.policy.compat32)
+                        um = re.search(r"UID (\d+)", meta)
+                        fl = re.search(r"FLAGS \(([^)]*)\)", meta)
+                        sz = re.search(r"RFC822\.SIZE (\d+)", meta)
+                        try:
+                            dt = email.utils.parsedate_to_datetime(h.get("Date")).astimezone().isoformat()
+                        except Exception:
+                            dt = ""
+                        cur = {"uid": int(um.group(1)) if um else 0,
+                               "seen": bool(fl and "\\Seen" in fl.group(1)),
+                               "flagged": bool(fl and "\\Flagged" in fl.group(1)),
+                               "answered": bool(fl and "\\Answered" in fl.group(1)),
+                               "size": int(sz.group(1)) if sz else 0,
+                               "attach": bool(re.search(r'"attachment\b', meta, re.I)),
+                               "from": addr_list(h.get("From"))[:1],
+                               "to": addr_list(h.get("To"))[:3],
+                               "subject": hdr(h.get("Subject")) or "(senza oggetto)",
+                               "date": dt}
+                        rows.append(cur)
+            rows.sort(key=lambda r: r["uid"], reverse=True)
+            return {"folder": folder or "INBOX", "rows": rows, "unseen": unseen,
+                    "more": bool(uids) and bool(page) and uids[0] < page[0], "total": len(uids)}
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
+def fetch_raw(M, uid):
+    typ, data = M.uid("FETCH", str(int(uid)), "(BODY.PEEK[])")
+    for part in data or []:
+        if isinstance(part, tuple):
+            return part[1]
+    raise MailError("Messaggio non trovato (forse è stato spostato o eliminato).")
+
+
+def walk_parts(msg):
+    text, html, atts = None, None, []
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        ctype = part.get_content_type()
+        disp = (part.get_content_disposition() or "").lower()
+        fname = part.get_filename()
+        if fname or disp == "attachment" or (disp == "inline" and not ctype.startswith("text/")):
+            payload = part.get_payload(decode=True) or b""
+            atts.append({"name": hdr(fname) or "allegato", "ctype": ctype, "size": len(payload),
+                         "cid": (part.get("Content-ID") or "").strip("<>"), "part": part})
+            continue
+        if ctype == "text/plain" and text is None:
+            try:
+                text = part.get_content()
+            except Exception:
+                text = (part.get_payload(decode=True) or b"").decode("latin-1", "replace")
+        elif ctype == "text/html" and html is None:
+            try:
+                html = part.get_content()
+            except Exception:
+                html = (part.get_payload(decode=True) or b"").decode("latin-1", "replace")
+    return text, html, atts
+
+
+def inline_cids(html, atts):
+    for a in atts:
+        if a["cid"] and a["ctype"].startswith("image/") and a["size"] < 3_000_000:
+            data = base64.b64encode(a["part"].get_payload(decode=True) or b"").decode()
+            html = html.replace("cid:" + a["cid"], f"data:{a['ctype']};base64,{data}")
+    return html
+
+
+def mail_get(conf, folder, uid, mark_seen=True):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            name = resolve_folder(M, folder)
+            M.select(q(name), readonly=not mark_seen)
+            raw = fetch_raw(M, uid)
+            if mark_seen:
+                try:
+                    M.uid("STORE", str(int(uid)), "+FLAGS", "(\\Seen)")
+                except Exception:
+                    pass
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    text, html, atts = walk_parts(msg)
+    if html:
+        html = inline_cids(html, atts)
+    try:
+        dt = email.utils.parsedate_to_datetime(msg.get("Date")).astimezone().isoformat()
+    except Exception:
+        dt = ""
+    return {"uid": int(uid), "folder": folder, "subject": hdr(msg.get("Subject")) or "(senza oggetto)",
+            "from": addr_list(msg.get("From")), "to": addr_list(msg.get("To")), "cc": addr_list(msg.get("Cc")),
+            "reply_to": addr_list(msg.get("Reply-To")), "date": dt,
+            "message_id": (msg.get("Message-ID") or "").strip(), "references": (msg.get("References") or "").strip(),
+            "text": text or "", "html": html or "",
+            "attachments": [{"i": i, "name": a["name"], "ctype": a["ctype"], "size": a["size"]}
+                            for i, a in enumerate(atts) if not (a["cid"] and html and ("cid:" + a["cid"]) not in (html or ""))]}
+
+
+def mail_attachment(conf, folder, uid, i):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            M.select(q(resolve_folder(M, folder)), readonly=True)
+            raw = fetch_raw(M, uid)
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    _, _, atts = walk_parts(msg)
+    if not 0 <= int(i) < len(atts):
+        raise MailError("Allegato non trovato.")
+    a = atts[int(i)]
+    return a["name"], a["ctype"], a["part"].get_payload(decode=True) or b""
+
+
+def mail_set_flag(conf, folder, uid, flag, on):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            M.select(q(resolve_folder(M, folder)))
+            M.uid("STORE", str(int(uid)), "+FLAGS" if on else "-FLAGS", f"({flag})")
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
+def mail_trash(conf, folder, uid):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            src = resolve_folder(M, folder)
+            trash = find_folder(M, "trash")
+            if not trash:
+                raise MailError("Non trovo la cartella Cestino sul server.")
+            if trash == src:
+                raise MailError("Il messaggio è già nel cestino.")
+            M.select(q(src))
+            u = str(int(uid))
+            caps = [c.decode() if isinstance(c, bytes) else c for c in (M.capabilities or ())]
+            if "MOVE" in caps:
+                typ, _ = M.uid("MOVE", u, q(trash))
+                if typ != "OK":
+                    raise MailError("Spostamento nel cestino non riuscito.")
+            else:
+                typ, _ = M.uid("COPY", u, q(trash))
+                if typ != "OK":
+                    raise MailError("Spostamento nel cestino non riuscito.")
+                M.uid("STORE", u, "+FLAGS", "(\\Deleted)")
+                if "UIDPLUS" in caps:
+                    M.uid("EXPUNGE", u)
+                else:
+                    M.expunge()
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
+def clean_addrs(v):
+    out = []
+    for n, a in email.utils.getaddresses([str(v or "")]):
+        a = a.strip()
+        if not a:
+            continue
+        if not re.fullmatch(r"[^@\s<>,;\"]+@[^@\s<>,;\"]+\.[^@\s<>,;\"]+", a):
+            raise MailError(f"Indirizzo non valido: {a}")
+        out.append(email.utils.formataddr((n, a)) if n else a)
+    return out
+
+
+def smtp_open(host, port, timeout):
+    # 587/25: si parte in chiaro e si passa a TLS; le altre porte (465) sono già cifrate
+    if port in (25, 587, 2525):
+        S = smtplib.SMTP(host, port, timeout=timeout)
+        S.starttls(context=SSL_CTX)
+        return S
+    return smtplib.SMTP_SSL(host, port, context=SSL_CTX, timeout=timeout)
+
+
+def http_bytes(url, limit=20 * 1024 * 1024):
+    if not str(url).startswith("https://"):
+        raise MailError("Indirizzo del PDF non valido.")
+    req = urllib.request.Request(url, headers={"User-Agent": "Quadro"})
+    with urllib.request.urlopen(req, timeout=60, context=SSL_CTX) as r:
+        raw = r.read(limit + 1)
+    if len(raw) > limit:
+        raise MailError("File troppo grande.")
+    return raw
+
+
+def fic_doc_files(conf, doc_id, pdf=True, att=False, name=""):
+    """PDF (e allegato) di un documento di Fatture in Cloud, scaricati dal server."""
+    if not conf.get("token") or not conf.get("company_id"):
+        raise MailError("Fatture in Cloud non collegato.")
+    d = (fic_get(conf, f"/c/{conf['company_id']}/issued_documents/{int(doc_id)}", {"fieldset": "detailed"}) or {}).get("data") or {}
+    base = re.sub(r"[^\w.\- ]", "_", str(name or "").strip())[:80] or f"Documento_{d.get('number', '')}{d.get('numeration') or ''}"
+    out = []
+    if pdf:
+        if not d.get("url"):
+            raise MailError("Fatture in Cloud non ha ancora il PDF di questo documento.")
+        out.append((base + ".pdf", "application/pdf", http_bytes(d["url"])))
+    if att and d.get("attachment_url"):
+        raw = http_bytes(d["attachment_url"])
+        ext = "pdf" if raw[:4] == b"%PDF" else ("png" if raw[:4] == b"\x89PNG" else "jpg")
+        out.append((base + "_allegato." + ext, {"pdf": "application/pdf", "png": "image/png"}.get(ext, "image/jpeg"), raw))
+    return out
+
+
+def mail_send(conf, data):
+    c = mail_conf(conf)
+    if not mail_ready(conf):
+        raise MailError("Mail non configurata: inserisci indirizzo e password in Impostazioni.")
+    to = clean_addrs(data.get("to"))
+    cc = clean_addrs(data.get("cc"))
+    if not to:
+        raise MailError("Manca il destinatario.")
+    subj = str(data.get("subject") or "").replace("\r", " ").replace("\n", " ").strip()
+    body = str(data.get("body") or "")
+    msg = EmailMessage()
+    msg["From"] = email.utils.formataddr((c.get("mail_name") or "", c["mail_user"]))
+    msg["To"] = ", ".join(to)
+    if cc:
+        msg["Cc"] = ", ".join(cc)
+    msg["Subject"] = subj
+    msg["Date"] = email.utils.formatdate(localtime=True)
+    msg["Message-ID"] = email.utils.make_msgid(domain=c["mail_user"].split("@")[-1])
+    irt = str(data.get("in_reply_to") or "").strip()
+    if irt and re.fullmatch(r"<[^<>\s]+>", irt):
+        msg["In-Reply-To"] = irt
+        refs = " ".join(x for x in str(data.get("references") or "").split() if re.fullmatch(r"<[^<>\s]+>", x))
+        msg["References"] = (refs + " " + irt).strip()
+    msg.set_content(body)
+    # allegati caricati dalla pagina
+    for a in data.get("attachments") or []:
+        try:
+            raw = base64.b64decode(a.get("data") or "")
+        except Exception:
+            raise MailError("Allegato non leggibile.")
+        ctype = str(a.get("ctype") or "application/octet-stream")
+        mt, _, st = ctype.partition("/")
+        msg.add_attachment(raw, maintype=mt or "application", subtype=st or "octet-stream",
+                           filename=str(a.get("name") or "allegato"))
+    # documenti di Fatture in Cloud (PDF scaricato qui, non dal telefono)
+    for fd in data.get("fic_docs") or []:
+        for name, ctype, raw in fic_doc_files(conf, fd.get("id"), bool(fd.get("pdf", True)), bool(fd.get("att")), fd.get("name")):
+            mt, _, st = ctype.partition("/")
+            msg.add_attachment(raw, maintype=mt, subtype=st, filename=name)
+    # allegati del messaggio inoltrato
+    fwd = data.get("forward")
+    if fwd and fwd.get("uid"):
+        for i in fwd.get("att") or []:
+            name, ctype, raw = mail_attachment(conf, fwd.get("folder") or "INBOX", fwd["uid"], i)
+            mt, _, st = ctype.partition("/")
+            msg.add_attachment(raw, maintype=mt, subtype=st, filename=name)
+    rcpts = [a for _, a in email.utils.getaddresses(to + cc)]
+    host, port = c["mail_smtp_host"], int(c["mail_smtp_port"])
+    try:
+        S = smtp_open(host, port, 40)
+        with S:
+            S.login(c["mail_user"], c["mail_pass"])
+            S.send_message(msg, from_addr=c["mail_user"], to_addrs=rcpts)
+    except smtplib.SMTPAuthenticationError:
+        raise MailError("Invio rifiutato: controlla indirizzo e password in Impostazioni.")
+    except smtplib.SMTPRecipientsRefused:
+        raise MailError("Il server ha rifiutato il destinatario.")
+    except (OSError, smtplib.SMTPException) as e:
+        raise MailError(f"Invio non riuscito ({host}): {e}")
+    saved = False
+    try:
+        with MAIL_LOCK:
+            M = imap_open(conf)
+            try:
+                sent = find_folder(M, "sent")
+                if sent:
+                    M.append(q(sent), "(\\Seen)", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+                    saved = True
+                reply = data.get("reply")
+                if reply and reply.get("uid"):
+                    M.select(q(resolve_folder(M, reply.get("folder") or "INBOX")))
+                    M.uid("STORE", str(int(reply["uid"])), "+FLAGS", "(\\Answered)")
+            finally:
+                try:
+                    M.logout()
+                except Exception:
+                    pass
+    except Exception as e:
+        sys.stderr.write(f"  [posta] copia in Inviata non riuscita: {e}\n")
+    return {"ok": True, "saved": saved}
+
+
+def mail_unseen(conf):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            M.select("INBOX", readonly=True)
+            typ, d = M.uid("SEARCH", "UNSEEN")
+            return len((d[0] or b"").split()) if d else 0
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
+def mail_test(conf):
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            M.select("INBOX", readonly=True)
+            typ, d = M.uid("SEARCH", "UNSEEN")
+            unseen = len((d[0] or b"").split()) if d else 0
+            sent, trash = find_folder(M, "sent"), find_folder(M, "trash")
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+    c = mail_conf(conf)
+    try:
+        S = smtp_open(c["mail_smtp_host"], int(c["mail_smtp_port"]), 25)
+        with S:
+            S.login(c["mail_user"], c["mail_pass"])
+        smtp_ok, smtp_err = True, ""
+    except Exception as e:
+        smtp_ok, smtp_err = False, str(e)
+    return {"ok": True, "unseen": unseen, "sent_folder": sent or "", "trash_folder": trash or "",
+            "smtp_ok": smtp_ok, "smtp_error": smtp_err}
+
+
+def mail_new_messages(conf):
+    """Mail nuove non lette arrivate dall'ultimo controllo (per le notifiche)."""
+    with MAIL_LOCK:
+        M = imap_open(conf)
+        try:
+            typ, d = M.select("INBOX", readonly=True)
+            typ, uv = M.response("UIDVALIDITY")
+            uidv = (uv[0].decode() if uv and uv[0] else "")
+            typ, d = M.uid("SEARCH", "UNSEEN")
+            uids = sorted(int(x) for x in (d[0] or b"").split()) if d else []
+            last, last_v = int(conf.get("mail_last_uid") or 0), str(conf.get("mail_uidvalidity") or "")
+            typ, alld = M.uid("SEARCH", "ALL")
+            allu = [int(x) for x in (alld[0] or b"").split()] if alld else []
+            top = max(allu) if allu else 0
+            if not last or last_v != uidv:
+                return [], top, uidv          # prima volta: non notifico la posta vecchia
+            new = [u for u in uids if u > last][-5:]
+            out = []
+            if new:
+                typ, data = M.uid("FETCH", ",".join(map(str, new)), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])")
+                for part in data or []:
+                    if isinstance(part, tuple):
+                        h = email.message_from_bytes(part[1], policy=email.policy.compat32)
+                        fr = addr_list(h.get("From"))
+                        who = (fr[0]["name"] or fr[0]["email"]) if fr else "?"
+                        out.append(("Quadro · Mail", who, hdr(h.get("Subject")) or "(senza oggetto)"))
+            return out, max(top, last), uidv
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
+# ---------- dichiarazioni di conformità (salvate sul server) ---------------
+DICO_DIR = os.path.join(CONF_DIR, "dico")
+
+
+def dico_path(did):
+    if not re.fullmatch(r"[a-z0-9]{6,40}", str(did or "")):
+        raise ValueError("id non valido")
+    return os.path.join(DICO_DIR, did + ".json")
+
+
+def dico_list():
+    out = []
+    try:
+        names = os.listdir(DICO_DIR)
+    except OSError:
+        return out
+    for n in names:
+        if not n.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(DICO_DIR, n), encoding="utf-8") as f:
+                d = json.load(f)
+            out.append({k: d.get(k) for k in ("id", "committente", "via", "comune", "unita", "sub", "data", "descrizione", "updated", "client_id")})
+        except Exception:
+            pass
+    out.sort(key=lambda x: (x.get("data") or "", x.get("updated") or ""), reverse=True)
+    return out
+
+
+def dico_save(d):
+    if not isinstance(d, dict):
+        raise ValueError("dati non validi")
+    did = d.get("id") or secrets.token_hex(8)
+    d["id"] = did
+    d["updated"] = datetime.now().isoformat(timespec="seconds")
+    raw = json.dumps(d, ensure_ascii=False)
+    if len(raw) > 400_000:
+        raise ValueError("troppo grande")
+    with LOCK:
+        os.makedirs(DICO_DIR, exist_ok=True)
+        tmp = dico_path(did) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(raw)
+        os.replace(tmp, dico_path(did))
+    return d
+
+
+def notifier_loop():
+    last_sdi = 0.0
+    last_mail = 0.0
+    while True:
+        try:
+            conf = load_conf()
+            if mail_ready(conf) and conf.get("mail_notify", True) and time.time() - last_mail > 120:
+                last_mail = time.time()
+                try:
+                    msgs, top, uidv = mail_new_messages(conf)
+                    for m in msgs:
+                        notify(*m)
+                    if top != conf.get("mail_last_uid") or uidv != conf.get("mail_uidvalidity"):
+                        conf = load_conf()
+                        conf["mail_last_uid"], conf["mail_uidvalidity"] = top, uidv
+                        save_conf(conf)
+                except Exception as e:
+                    sys.stderr.write(f"  [posta] controllo: {e}\n")
+                conf = load_conf()
+            if conf.get("notify_on", True) and conf.get("token") and conf.get("company_id"):
+                now = datetime.now()
+                hhmm = (conf.get("notify_time") or "08:30")
+                if now.weekday() < 5 and now.strftime("%H:%M") >= hhmm and conf.get("last_daily") != now.date().isoformat():
+                    msgs = daily_messages(conf)
+                    for m in msgs:
+                        notify(*m)
+                    conf = load_conf()
+                    conf["last_daily"] = now.date().isoformat()
+                    save_conf(conf)
+                if conf.get("notify_sdi", True) and time.time() - last_sdi > 1800:
+                    last_sdi = time.time()
+                    msgs, new = sdi_messages(conf)
+                    for m in msgs[:5]:
+                        notify(*m)
+                    if new:
+                        conf = load_conf()
+                        conf["sdi_notified"] = (list(conf.get("sdi_notified") or []) + new)[-300:]
+                        save_conf(conf)
+        except Exception as e:
+            sys.stderr.write(f"  [notifiche] errore: {e}\n")
+        time.sleep(60)
+
+
+def self_update_watch():
+    """Se server.py viene aggiornato, l'app si riavvia da sola con la versione nuova."""
+    me = os.path.abspath(__file__)
+    try:
+        start = os.path.getmtime(me)
+    except OSError:
+        return
+    while True:
+        time.sleep(5)
+        try:
+            if os.path.getmtime(me) != start:
+                time.sleep(2)  # lascia finire la copia del file
+                compile(open(me, encoding="utf-8").read(), me, "exec")
+                sys.stderr.write("  Aggiornamento trovato: riavvio.\n")
+                os.execv(sys.executable, [sys.executable, me] + sys.argv[1:])
+        except SyntaxError:
+            start = os.path.getmtime(me)
+        except Exception:
+            pass
+
+
+# ---- aggiornamenti da GitHub ---------------------------------------------
+UPDATE_URL = os.environ.get("PGE_UPDATE_URL", "https://raw.githubusercontent.com/giorgiopasto86/quadro-ha/main/quadro")
+UPDATE_DIR = os.path.join(CONF_DIR, "app")
+UPDATE_FILES = ("server.py", "index.html", "manifest.json", "icon.png", "logo.png")
+_upd = {"t": 0, "info": None}
+
+
+def update_fetch(name):
+    req = urllib.request.Request(UPDATE_URL + "/app/" + name + "?t=" + str(int(time.time())),
+                                 headers={"User-Agent": "Quadro", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as r:
+        return r.read()
+
+
+def update_check(force=False):
+    if not ADDON:
+        return {"available": False, "current": VERSION, "error": "aggiornamenti solo su Home Assistant"}
+    if force or time.time() - _upd["t"] > 6 * 3600 or not _upd["info"]:
+        try:
+            info = json.loads(update_fetch("version.json").decode())
+            _upd["info"] = info
+            _upd["err"] = None
+        except Exception as e:
+            _upd["err"] = f"non riesco a controllare: {e}"
+        _upd["t"] = time.time()
+    info = _upd["info"] or {}
+    latest = int(info.get("version") or 0)
+    return {"available": latest > VERSION, "current": VERSION, "latest": latest or None,
+            "notes": str(info.get("notes") or "")[:500], "error": _upd.get("err")}
+
+
+def update_apply():
+    if not ADDON:
+        raise ValueError("aggiornamenti solo su Home Assistant")
+    info = json.loads(update_fetch("version.json").decode())
+    latest = int(info.get("version") or 0)
+    if latest <= VERSION:
+        raise ValueError("sei già all'ultima versione")
+    hashes = info.get("sha256") or {}
+    tmp = UPDATE_DIR + ".new"
+    if os.path.isdir(tmp):
+        for n in os.listdir(tmp):
+            os.remove(os.path.join(tmp, n))
+    else:
+        os.makedirs(tmp)
+    for name in UPDATE_FILES:
+        data = update_fetch(name)
+        if hashlib.sha256(data).hexdigest() != hashes.get(name):
+            raise ValueError(f"file {name} non integro, aggiornamento annullato")
+        with open(os.path.join(tmp, name), "wb") as f:
+            f.write(data)
+    src = open(os.path.join(tmp, "server.py"), encoding="utf-8").read()
+    compile(src, "server.py", "exec")
+    if f"VERSION = {latest}\n" not in src:
+        raise ValueError("versione del file non coerente")
+    old = UPDATE_DIR + ".old"
+    if os.path.isdir(old):
+        for n in os.listdir(old):
+            os.remove(os.path.join(old, n))
+        os.rmdir(old)
+    if os.path.isdir(UPDATE_DIR):
+        os.rename(UPDATE_DIR, old)
+    os.rename(tmp, UPDATE_DIR)
+    return latest
+
+
+def update_restart():
+    print("Aggiornamento installato, riavvio Quadro")
+    sys.stdout.flush()
+    os.execv(sys.executable, [sys.executable, "-u", os.path.join(UPDATE_DIR, "server.py")])
+
+
+def update_watch():
+    time.sleep(60)
+    notified = 0
+    while True:
+        try:
+            r = update_check(force=True)
+            if r.get("available") and r.get("latest") != notified:
+                notified = r["latest"]
+                notify("Quadro", "Aggiornamento", "C'è una nuova versione di Quadro: aprila e vai in Impostazioni > Aggiorna.")
+        except Exception:
+            pass
+        time.sleep(6 * 3600)
+
+
+def main():
+    if ONLINE and not password():
+        print("ATTENZIONE: manca APP_PASSWORD. L'app resterà chiusa finché non la imposti.")
+    try:
+        srv = ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError:
+        print("Quadro è già aperto, apro il browser.")
+        webbrowser.open(f"http://127.0.0.1:{PORT}/")
+        return
+    url = f"http://127.0.0.1:{PORT}/"
+    print(f"\n  Quadro attivo su {url if not ONLINE else HOST + ':' + str(PORT)}")
+    if not ONLINE:
+        print("  Lascia aperta questa finestra mentre lavori. Per chiudere: Ctrl+C\n")
+        if not os.environ.get("PGE_NO_BROWSER"):
+            threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    if ADDON:
+        threading.Thread(target=update_watch, daemon=True).start()
+    if not ONLINE and not ADDON:
+        threading.Thread(target=self_update_watch, daemon=True).start()
+    if not ONLINE and not os.environ.get("PGE_NO_NOTIFY"):
+        threading.Thread(target=notifier_loop, daemon=True).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n  Chiusa.")
+
+
+if __name__ == "__main__":
+    main()

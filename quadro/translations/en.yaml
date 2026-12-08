@@ -1,0 +1,4 @@
+configuration:
+  notify_service:
+    name: Servizio notifiche
+    description: "Facoltativo: es. mobile_app_iphone_di_giorgio. Vuoto = tutti i telefoni con l'app Home Assistant."

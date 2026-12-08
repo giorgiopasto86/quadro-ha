@@ -1,0 +1,11 @@
+{
+ "version": 13,
+ "notes": "Aggiornamenti automatici da GitHub",
+ "sha256": {
+  "server.py": "40a20fd4e8327f81053a4e0554edd5330850f9d4b769291e63125e79845c1077",
+  "index.html": "078a23a946858e925109303c3d3c1180749357f356b9be299053da64a29f95eb",
+  "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
+  "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
+  "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
+ }
+}
