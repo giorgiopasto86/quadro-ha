@@ -1,9 +1,9 @@
 {
- "version": 34,
- "notes": "Tutti gli ordini cliente creati da Quadro usano il modello \u00abLight Smoke - Contabilit\u00e0\u00bb.",
+ "version": 35,
+ "notes": "Corretto: gli ordini cliente prendono davvero il modello \u00abLight Smoke - Contabilit\u00e0\u00bb.",
  "sha256": {
-  "server.py": "c8585aeac5eb463b7c1ee631d25a43c1dd4b8390afcdbfc2a41fef22eb757fde",
-  "index.html": "e264db81723691637cb1d36ebe5b0883e98b972e29bf8b868095ee8e79413b58",
+  "server.py": "8344e2d7159fc9b8b059644b85a1ef7fec07e164956001c65982fbda4fe1caf6",
+  "index.html": "22203c1d11f361a1f6d0219ca54e8beaeb6ed4dd9f348a248d44f607682e671a",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

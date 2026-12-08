@@ -846,7 +846,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 34;
+const APP_VERSION = 35;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1832,9 +1832,8 @@ $("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name
 // modello di stampa fisso per gli ordini cliente: quello che si chiama «… Contabilità»
 async function orderTemplate(){
   if (S.ordTpl !== undefined) return S.ordTpl;
-  try { const tj = await api("GET", `${C()}/info/templates?type=order`); let l = tj.data || [];
-    if (!Array.isArray(l)) l = l.order || Object.values(l).flat();
-    S.ordTpl = (l || []).find(t => /contab/i.test(t.name || "")) || null; }
+  try { const inf = (await api("GET", `${C()}/issued_documents/info?type=order`)).data || {};
+    S.ordTpl = (inf.templates_list || []).find(t => /contab/i.test(t.name || "")) || null; }
   catch (e) { return null; }
   return S.ordTpl;
 }
@@ -1941,11 +1940,7 @@ async function importQuote(){
       const subject = [d.tipo, d.titolo].filter(Boolean).join(" ").trim() + (d.luogo ? " – " + d.luogo : "");
       const type = $("#iqType").value;
       S._tpl = null;
-      if (type === "order") {
-        try { const tj = await api("GET", `${C()}/info/templates?type=order`); let l = tj.data || [];
-          if (!Array.isArray(l)) l = l.order || Object.values(l).flat();
-          S._tpl = (l || []).find(t => /contab/i.test(t.name || "")) || null; } catch (e) {}
-      }
+      if (type === "order") S._tpl = await orderTemplate();
       await openEditor({ type, entity: known ? { id: known.id, name: known.name } : { name: d.cliente },
         visible_subject: subject, notes, items_list: quoteItems(d, vatId) }, type === "order" ? "Ordine importato (contabilità)" : "Preventivo importato", null);
       S.edTpl = S._tpl || null; S._tpl = null;

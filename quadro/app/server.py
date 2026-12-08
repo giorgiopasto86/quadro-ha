@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 34
+VERSION = 35
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -904,18 +904,20 @@ def inbox_client(conf, d):
 
 
 def fic_templates(conf, typ):
+    """Modelli grafici (anche personalizzati) disponibili per quel tipo di documento."""
     cid = conf["company_id"]
-    for params in ({"type": typ}, {"type": "all"}, None):
+    out = []
+    try:
+        info = (fic_get(conf, f"/c/{cid}/issued_documents/info", {"type": typ}) or {}).get("data") or {}
+        out = list(info.get("templates_list") or [])
+    except Exception:
+        pass
+    if not out:
         try:
-            j = fic_get(conf, f"/c/{cid}/info/templates", params) or {}
-            lst = j.get("data") or []
-            if isinstance(lst, dict):
-                lst = lst.get(typ) or [x for v in lst.values() if isinstance(v, list) for x in v]
-            if lst:
-                return lst
+            out = list((fic_get(conf, "/info/templates", {"type": typ}) or {}).get("data") or [])
         except Exception:
             pass
-    return []
+    return out
 
 
 def inbox_template(conf, typ, d):
