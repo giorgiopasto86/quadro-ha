@@ -506,7 +506,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
       <span class="spacer"></span>
       <button class="btn" id="docDico">📋 DiCo</button>
       <button class="btn" id="docNewRap">📷 Nuovo rapportino</button>
-      <button class="btn" id="docImport">📥 Importa preventivo</button>
+      <button class="btn" id="docImport">📥 Importa da file</button>
       <button class="btn primary" id="docNew">+ Nuovo documento</button>
     </div>
     <div class="card" id="docEditor" style="display:none">
@@ -820,7 +820,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1839,26 +1839,35 @@ function parseQuote(txt){
   return d;
 }
 function quoteItems(d, vatId){
-  const out = [];
-  for (const s of d.sezioni) {
-    const groups = [[s.nome, s.voci || []], ...(s.sotto || []).map(g => [g.nome, g.voci || []])];
-    for (const [sec, voci] of groups) {
-      if (sec && voci.length) out.push({ name: String(sec).toUpperCase(), qty: 0, net_price: 0, vat: { id: vatId } });   // riga titolo dell'ambiente
-      let sub = 0;
-      for (const v of voci) {
+  // per ogni ambiente: riga titolo, voci, eventuali sotto-ambienti (con titolo e subtotale propri), subtotale dell'ambiente.
+  // titoli e subtotali hanno quantità 0 e prezzo 0: si vedono ma non entrano nel totale del documento.
+  const out = [], money = n => "€ " + r2(n).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const line = name => ({ name, qty: 0, net_price: 0, vat: { id: vatId } });
+  const voci = list => { let sub = 0;
+    for (const v of list || []) {
       if (!v || !v.titolo) continue;
       const qty = Number(v.qta ?? 1), price = Number(v.prezzo);
       if (!isFinite(qty) || !isFinite(price)) throw new ApiError(`Quantità o prezzo non validi nella voce «${v.titolo}».`);
       out.push({ name: v.titolo, qty, net_price: r2(price), vat: { id: vatId }, ...(v.descrizione ? { description: v.descrizione } : {}) });
       sub += r2(qty * price);
-      }
-      // subtotale solo come testo: quantità 0 e prezzo 0, quindi non entra nel totale del documento
-      if (sec && voci.length) out.push({ name: `Totale ${sec}: € ${r2(sub).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`, qty: 0, net_price: 0, vat: { id: vatId } });
     }
+    return sub; };
+  for (const s of d.sezioni) {
+    const sotto = (s.sotto || []).filter(g => (g.voci || []).length);
+    if (!(s.voci || []).length && !sotto.length) continue;
+    if (s.nome) out.push(line(String(s.nome).toUpperCase()));
+    let tot = voci(s.voci);
+    for (const g of sotto) {
+      if (g.nome) out.push(line(String(g.nome).toUpperCase()));
+      const st = voci(g.voci); tot += st;
+      if (g.nome) out.push(line(`Totale ${g.nome}: ${money(st)}`));
+    }
+    if (s.nome) out.push(line(`Totale ${s.nome}: ${money(tot)}`));
   }
-  if (!out.some(i => i.qty)) throw new ApiError("Nel file non trovo le voci del preventivo.");
+  if (!out.some(i => i.qty)) throw new ApiError("Nel file non trovo le voci.");
   return out;
 }
+const importType = d => /contab|ordin/i.test(String(d.tipo || "")) ? "order" : "quote";
 async function importQuote(){
   await loadRef();
   let parsed = null;
@@ -1869,28 +1878,31 @@ async function importQuote(){
       const d = parseQuote(txt), its = quoteItems(d, 0);
       const tot = r2(its.reduce((a, i) => a + r2(i.qty * i.net_price), 0));
       const known = findByName(S.ref.clients, d.cliente);
+      if (parsed !== d && (!parsed || parsed.tipo !== d.tipo)) $("#iqType").value = importType(d);
       parsed = d;
       box.innerHTML = `<div class="msg ok" style="margin-top:10px"><b>${esc(d.tipo || "Preventivo")} – ${esc(d.cliente)}</b>${d.luogo ? " · " + esc(d.luogo) : ""}<br>
         ${d.sezioni.length} ambienti, ${its.filter(i => i.qty).length} voci · imponibile <b>${eur(tot)}</b><br>
         <span class="muted">${known ? "Cliente già in rubrica." : "Cliente non in rubrica: te lo faccio creare dopo."}</span></div>`;
     } catch (e) { parsed = null; box.innerHTML = `<div class="msg err" style="margin-top:10px">${esc(e.message)}</div>`; }
   };
-  sheet("Importa preventivo", `<p class="muted" style="margin-top:0">Scegli il file che ti ha preparato Claude (finisce in <b>.json</b>), oppure incolla qui il suo testo. Prima di salvare lo rivedi nell'editor.</p>
+  sheet("Importa da file", `<p class="muted" style="margin-top:0">Scegli il file del preventivo o della contabilità che ti ha preparato Claude (finisce in <b>.json</b>), oppure incolla qui il suo testo. Prima di salvare lo rivedi nell'editor.</p>
     <label class="f wide">File <input type="file" id="iqFile" accept=".json,application/json,text/plain"></label>
     <label class="f wide">…oppure incolla il testo <textarea id="iqText" rows="4" placeholder='{"tipo": "Offerta", ...}'></textarea></label>
+    <label class="f">Crea come <select id="iqType"><option value="quote">Preventivo</option><option value="order">Ordine cliente (contabilità)</option></select></label>
     <label class="f">IVA per tutte le righe <select id="iqVat">${vatOptions(S.ref.defVat)}</select></label>
     <label class="f wide">PDF impaginato da allegare (facoltativo) <input type="file" id="iqPdf" accept="application/pdf,.pdf"></label>
     <div id="iqPrev"></div>`, [
     {label:"Annulla"},
     {label:"Apri nell'editor", cls:"primary", fn: async () => {
-      preview(); if (!parsed) throw new ApiError("Scegli prima il file del preventivo.");
+      preview(); if (!parsed) throw new ApiError("Scegli prima il file.");
       const d = parsed, vatId = Number($("#iqVat").value);
       const pdf = $("#iqPdf").files[0] || null;
       const known = findByName(S.ref.clients, d.cliente);
       const notes = (d.note || []).map(n => "- " + n).concat(d.pagamento ? ["", "Pagamento: " + d.pagamento] : []).join("\n");
       const subject = [d.tipo, d.titolo].filter(Boolean).join(" ").trim() + (d.luogo ? " – " + d.luogo : "");
-      await openEditor({ type: "quote", entity: known ? { id: known.id, name: known.name } : { name: d.cliente },
-        visible_subject: subject, notes, items_list: quoteItems(d, vatId) }, "Preventivo importato", null);
+      const type = $("#iqType").value;
+      await openEditor({ type, entity: known ? { id: known.id, name: known.name } : { name: d.cliente },
+        visible_subject: subject, notes, items_list: quoteItems(d, vatId) }, type === "order" ? "Ordine importato (contabilità)" : "Preventivo importato", null);
       S.edPdf = pdf; if (pdf) showMsg("#edMsg", `📎 Al salvataggio allego anche <b>${esc(pdf.name)}</b>.`, "ok");
       if (!known) setTimeout(() => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; },
         { name: d.cliente, city: String(d.luogo || "").split(/\s+-\s+/).pop() }), 300);

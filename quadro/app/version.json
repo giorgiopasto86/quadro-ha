@@ -1,9 +1,9 @@
 {
- "version": 26,
- "notes": "Tolto l'archivio Preventivi PDF (i preventivi stanno tutti su Fatture in Cloud). Nuovo tasto Elimina per preventivi, proforma, ordini, DDT e rapportini.",
+ "version": 27,
+ "notes": "\u00abImporta da file\u00bb ora crea anche l'ordine cliente dalla contabilit\u00e0 lavori (con sotto-ambienti e subtotali).",
  "sha256": {
-  "server.py": "7e31c5059694d9884ca7fc2598e443c80e43e986a6abe014d44d4b126336225d",
-  "index.html": "0bccb060677afc6bf234ce875a95d5bc27a47c083d79891039ec5370f1d7237c",
+  "server.py": "a0fa429ea55413456b2e2aa33b982f225064c7262274dd77e8b6740a1b23efe5",
+  "index.html": "fd8a576f59a051e166b562020797be1691bb806f8a951360c2bda7180158533d",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
