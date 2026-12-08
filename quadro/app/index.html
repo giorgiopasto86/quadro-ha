@@ -822,7 +822,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1940,12 +1940,16 @@ function quoteItems(d, vatId){
     const groups = [[s.nome, s.voci || []], ...(s.sotto || []).map(g => [g.nome, g.voci || []])];
     for (const [sec, voci] of groups) {
       if (sec && voci.length) out.push({ name: String(sec).toUpperCase(), qty: 0, net_price: 0, vat: { id: vatId } });   // riga titolo dell'ambiente
+      let sub = 0;
       for (const v of voci) {
       if (!v || !v.titolo) continue;
       const qty = Number(v.qta ?? 1), price = Number(v.prezzo);
       if (!isFinite(qty) || !isFinite(price)) throw new ApiError(`Quantità o prezzo non validi nella voce «${v.titolo}».`);
       out.push({ name: v.titolo, qty, net_price: r2(price), vat: { id: vatId }, ...(v.descrizione ? { description: v.descrizione } : {}) });
+      sub += r2(qty * price);
       }
+      // subtotale solo come testo: quantità 0 e prezzo 0, quindi non entra nel totale del documento
+      if (sec && voci.length) out.push({ name: `Totale ${sec}: ${eur(r2(sub))}`, qty: 0, net_price: 0, vat: { id: vatId } });
     }
   }
   if (!out.some(i => i.qty)) throw new ApiError("Nel file non trovo le voci del preventivo.");

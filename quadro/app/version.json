@@ -1,9 +1,9 @@
 {
- "version": 23,
- "notes": "Importa preventivo: una riga titolo per ogni ambiente (INGRESSO, SALA\u2026) con sotto le sue voci.",
+ "version": 24,
+ "notes": "Importa preventivo: riga di subtotale alla fine di ogni ambiente (solo testo, non entra nel totale).",
  "sha256": {
-  "server.py": "fd7c88c7d1cfd58f3db6f0e2bf990deea32cd667688d1c5e0db700bd46cabb6c",
-  "index.html": "1413d589a8e898d851273c71ff29956a8804d7f77ac99be4bda3df484ab9e46a",
+  "server.py": "989052aef2019535f492460721afe4b3460452fb61b6504ea68e88291b04ca04",
+  "index.html": "b77be32b673d825741407b6860e87c2f5159fcf97c70993b23eff22a89e4dd07",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
