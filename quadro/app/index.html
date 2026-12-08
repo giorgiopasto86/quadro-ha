@@ -88,6 +88,7 @@ label.f input,label.f select,label.f textarea,select.inl,input.inl{font:inherit;
 #toast div.err{background:var(--bad)}
 .modal{position:fixed;inset:0;background:rgba(20,25,23,.45);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
 .modal.show{display:flex}
+#modal{z-index:45}
 .modal .box{background:var(--panel);border-radius:12px;max-width:520px;width:100%;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .modal h3{margin:0 0 10px}
 .modal .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
@@ -820,7 +821,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
