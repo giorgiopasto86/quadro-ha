@@ -820,7 +820,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1597,6 +1597,7 @@ async function openDoc(id){
   if (["error","discarded","rejected","manual_rejected"].includes(d.ei_status)) btns.push({label:"Perché è scartata?", fn: async () => {
     const r = (await api("GET", `${C()}/issued_documents/${d.id}/e_invoice/error_reason`)).data || {};
     toast(`SdI: ${r.reason || "nessun motivo indicato"}${r.code ? " (" + r.code + ")" : ""}`, true); return true; }});
+  if (["quote","proforma","order","delivery_note","work_report"].includes(d.type)) btns.push({label: d.attachment_url ? "📎 Cambia PDF allegato" : "📎 Allega PDF", fn: () => { pickPdf(f => attachPdf(d, f)); return true; }});
   if (["quote","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Trasforma in fattura", fn: () => transformDoc(d)});
   btns.push({label:"Chiudi", cls:""});
   sheet(`${t.one} ${d.number ?? ""}${d.numeration || ""}`, html, btns);
@@ -1691,7 +1692,7 @@ async function transformDoc(d){
 
 // ---------- editor nuovo documento ----------
 $("#docNew").onclick = () => openEditor({ type: S.docType }, null, null).catch(e => showMsg("#docMsg", esc(e.message)));
-$("#edCancel").onclick = () => { $("#docEditor").style.display = "none"; S.editDoc = null; };
+$("#edCancel").onclick = () => { $("#docEditor").style.display = "none"; S.editDoc = null; S.edPdf = null; };
 $("#edAddItem").onclick = () => { $("#edItems").appendChild(itemRow(null, true)); };
 $("#edType").onchange = () => edTypeChanged();
 async function edTypeChanged(){
@@ -1703,7 +1704,7 @@ async function edTypeChanged(){
   else $("#entList").innerHTML = $("#cliList").innerHTML;
 }
 async function openEditor(pre, title, editDoc){
-  S.editDoc = editDoc || null;
+  S.editDoc = editDoc || null; S.edPdf = null;
   await loadRef();
   pre = pre || {};
   $("#edType").innerHTML = DOC_TYPES.map(x => `<option value="${x.t}">${x.one}</option>`).join("");
@@ -1759,6 +1760,7 @@ $("#edSave").onclick = async () => {
     const data = { type, entity, date: $("#edDate").value, visible_subject: $("#edSubject").value.trim(),
       items_list: items.map(i => ({ name:i.name, qty:i.qty, net_price:r2(i.net_price), vat:{ id:i.vat.id }, ...(i.description ? {description:i.description} : {}) })) };
     const notes = $("#edNotes").value.trim(); if (notes) data.notes = htmlText(notes);
+    if (S.edPdf && !S.editDoc) data.attachment_token = await uploadPdf(S.edPdf);
     if (t.pay) {
       const pmId = Number($("#edPayMethod").value); if (pmId) data.payment_method = { id: pmId };
       data.e_invoice = $("#edEi").value === "1";
@@ -1780,7 +1782,7 @@ $("#edSave").onclick = async () => {
                         : await api("POST", `${C()}/issued_documents`, { data });
     if (S.editDoc && !(j.data && j.data.id)) j.data = { id: S.editDoc.id };
     toast(S.editDoc ? "Modifiche salvate su Fatture in Cloud." : `${t.one} salvato su Fatture in Cloud.`);
-    S.editDoc = null;
+    S.editDoc = null; S.edPdf = null;
     $("#docEditor").style.display = "none";
     S.docType = type; if (data.date.slice(0,7) !== S.month) S.month = data.date.slice(0,7);
     await renderDocs(); await openDoc(j.data.id);
@@ -1788,6 +1790,27 @@ $("#edSave").onclick = async () => {
   finally { $("#edSave").disabled = false; }
 };
 $("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; });
+
+// ---------- PDF allegato ai documenti (es. il preventivo impaginato da Claude) ----------
+function pickPdf(cb){
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,.pdf";
+  inp.onchange = () => { const f = inp.files[0]; if (f) cb(f); }; inp.click();
+}
+async function uploadPdf(file){
+  if (file.size > 20 * 1024 * 1024) throw new ApiError("Il PDF è troppo grande (massimo 20 MB).");
+  const fd = new FormData(); fd.append("filename", file.name); fd.append("attachment", file, file.name);
+  const up = await apiUpload(`${C()}/issued_documents/attachment`, fd);
+  const tok = up.data && up.data.attachment_token; if (!tok) throw new ApiError("Fatture in Cloud non ha accettato il PDF.");
+  return tok;
+}
+async function attachPdf(d, file){
+  try {
+    toast("Carico il PDF…");
+    const tok = await uploadPdf(file);
+    await api("PUT", `${C()}/issued_documents/${d.id}`, { data: { attachment_token: tok } });
+    toast("PDF allegato al documento."); await openDoc(d.id);
+  } catch (e) { toast(e.message, true); }
+}
 
 // ---------- importa preventivo (file preparato da Claude dagli appunti) ----------
 $("#docImport").onclick = () => importQuote().catch(e => showMsg("#docMsg", esc(e.message)));
@@ -1831,16 +1854,19 @@ async function importQuote(){
     <label class="f wide">File <input type="file" id="iqFile" accept=".json,application/json,text/plain"></label>
     <label class="f wide">…oppure incolla il testo <textarea id="iqText" rows="4" placeholder='{"tipo": "Offerta", ...}'></textarea></label>
     <label class="f">IVA per tutte le righe <select id="iqVat">${vatOptions(S.ref.defVat)}</select></label>
+    <label class="f wide">PDF impaginato da allegare (facoltativo) <input type="file" id="iqPdf" accept="application/pdf,.pdf"></label>
     <div id="iqPrev"></div>`, [
     {label:"Annulla"},
     {label:"Apri nell'editor", cls:"primary", fn: async () => {
       preview(); if (!parsed) throw new ApiError("Scegli prima il file del preventivo.");
       const d = parsed, vatId = Number($("#iqVat").value);
+      const pdf = $("#iqPdf").files[0] || null;
       const known = findByName(S.ref.clients, d.cliente);
       const notes = (d.note || []).map(n => "- " + n).concat(d.pagamento ? ["", "Pagamento: " + d.pagamento] : []).join("\n");
       const subject = [d.tipo, d.titolo].filter(Boolean).join(" ").trim() + (d.luogo ? " – " + d.luogo : "");
       await openEditor({ type: "quote", entity: known ? { id: known.id, name: known.name } : { name: d.cliente },
         visible_subject: subject, notes, items_list: quoteItems(d, vatId) }, "Preventivo importato", null);
+      S.edPdf = pdf; if (pdf) showMsg("#edMsg", `📎 Al salvataggio allego anche <b>${esc(pdf.name)}</b>.`, "ok");
       if (!known) setTimeout(() => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; },
         { name: d.cliente, city: String(d.luogo || "").split(/\s+-\s+/).pop() }), 300);
     }}]);

@@ -1,9 +1,9 @@
 {
- "version": 20,
- "notes": "Nuovo tasto Importa preventivo in Documenti: apri il file preparato da Claude dagli appunti e il preventivo si compila da solo.",
+ "version": 21,
+ "notes": "Preventivi: allega il PDF impaginato (in Importa preventivo o con \u00abAllega PDF\u00bb nel documento).",
  "sha256": {
-  "server.py": "c0872002b444fd9a9527bb761117e0d5aa3ca09c19c9663724c0d19cdab674a4",
-  "index.html": "b2ba1790eeaf5d6ae344b2554b9c461f2b29393d48bfff167d6558f4946a398c",
+  "server.py": "eed9ef70bda89d04d2ab6104f5088608a38bf99959d4fc7f6150ccdb269771ec",
+  "index.html": "a6b0a861e64c310ddbb1e3df80694b6b69623b93cb924c28d0da0f26e2ad4b29",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
