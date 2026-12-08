@@ -509,6 +509,10 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 body:not(.in-ha) .haonly{display:none!important}
 
 
+/* ---- v58: niente salti all'apertura ---- */
+.stale{pointer-events:none}
+#hAg,#hMemo,#hMoney,#hMail{min-height:84px}
+#hAg .loading,#hMemo .loading,#hMoney .loading,#hMail .loading{min-height:84px;display:flex;align-items:center;justify-content:center}
 /* ---- v56: barra in basso sempre visibile dentro l'app Home Assistant (iPhone) ---- */
 @media (max-width:720px){
   html.shell, html.shell body{height:var(--apph,100dvh);min-height:0;overflow:hidden;overscroll-behavior:none}
@@ -566,6 +570,19 @@ body:not(.in-ha) .haonly{display:none!important}
 </style>
 </head>
 <body>
+<script>
+/* Dentro Home Assistant (riquadro): impaginazione giusta fin dal primo istante, senza aspettare il server */
+(function(){
+  try {
+    if (window.self === window.top) return;
+    document.body.classList.add("in-ha");
+    if (!window.matchMedia("(max-width:720px)").matches) return;
+    var root = document.documentElement, h = window.innerHeight;
+    try { var fe = window.frameElement, t = window.top; if (fe && t) { var r = fe.getBoundingClientRect(); var vis = (t.visualViewport ? t.visualViewport.height : t.innerHeight) - Math.max(0, r.top); if (vis > 250) h = Math.min(h, Math.round(vis)); } } catch (e) {}
+    root.classList.add("shell"); root.style.setProperty("--apph", h + "px");
+  } catch (e) {}
+})();
+</script>
 <header>
   <h1><img src="logo.png" alt="PGE Impianti Elettrici" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PGE',style:'font-size:22px;line-height:38px;color:#c4161c'}))"><span class="appname">Quadro</span></h1>
   <nav id="nav" aria-label="Sezioni">
@@ -1112,7 +1129,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 57;
+const APP_VERSION = 58;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -3005,13 +3022,42 @@ async function renderToday(force){
       : `<div class="empty">Nessuna mail da leggere.</div>`;
   })().catch(e => { $("#hMail").innerHTML = `<div class="empty">Posta non raggiungibile: ${esc(e.message)}</div>`; led("#ledMail", "r"); }));
   await Promise.all(jobs);
+  homeSave();
+}
+// Copia della Home dell'ultima apertura: all'avvio si vede subito, poi si aggiorna (niente salti di pagina)
+const HOME_KEY = "quadro_home_v1", HOME_IDS = ["hAg", "hMemo", "hMoney", "hMail"], HOME_TXT = ["nAg", "sAg", "nMemo", "sMemo", "nCash", "sCash", "nMail", "sMail"], HOME_LED = ["ledAg", "ledMemo", "ledCash", "ledMail"];
+function homeSave(){
+  try {
+    const o = {d: todayIso(), html: {}, txt: {}, led: {}};
+    HOME_IDS.forEach(i => { const e = document.getElementById(i); if (e) o.html[i] = e.innerHTML; });
+    HOME_TXT.forEach(i => { const e = document.getElementById(i); if (e) o.txt[i] = e.textContent; });
+    HOME_LED.forEach(i => { const e = document.getElementById(i); if (e) o.led[i] = e.className; });
+    localStorage.setItem(HOME_KEY, JSON.stringify(o));
+  } catch (e) {}
+  HOME_IDS.forEach(i => { const e = document.getElementById(i); if (e) e.classList.remove("stale"); });
+}
+function homeHello(){
+  const hr = new Date().getHours();
+  $("#hHello").textContent = hr < 13 ? "Buongiorno" : hr < 18 ? "Buon pomeriggio" : "Buonasera";
+  const ds = new Date().toLocaleDateString("it-IT", {weekday:"long", day:"numeric", month:"long"});
+  $("#hDate").textContent = ds[0].toUpperCase() + ds.slice(1);
+}
+function homeRestore(){
+  try { homeHello(); } catch (e) {}
+  try {
+    const o = JSON.parse(localStorage.getItem(HOME_KEY) || "null");
+    if (!o || o.d !== todayIso()) return;
+    HOME_IDS.forEach(i => { const e = document.getElementById(i); if (e && o.html[i] != null) { e.innerHTML = o.html[i]; e.classList.add("stale"); } });
+    HOME_TXT.forEach(i => { const e = document.getElementById(i); if (e && o.txt[i] != null) e.textContent = o.txt[i]; });
+    HOME_LED.forEach(i => { const e = document.getElementById(i); if (e && o.led[i]) e.className = o.led[i]; });
+  } catch (e) {}
 }
 let _homeT = Date.now();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.tab === "home" && Date.now() - _homeT > 60000) { _homeT = Date.now(); refresh(true).catch(() => {}); } });
 $("#tab-home").addEventListener("change", e => memoToggle(e, renderToday));
 $("#tab-home").addEventListener("click", async e => {
   const go = e.target.closest("[data-go]"); if (go) return setTab(go.dataset.go);
-  const ag = e.target.closest("[data-ag]"); if (ag) { const x = A.items.find(i => i.id === ag.dataset.ag); if (x) agEdit(x); return; }
+  const ag = e.target.closest("[data-ag]"); if (ag) { const x = (A.items || []).find(i => i.id === ag.dataset.ag); if (x) agEdit(x); return; }
   const mt = e.target.closest("#hMemo .tx"); if (mt) { const x = M.items.find(i => i.id === mt.closest("[data-id]").dataset.id); if (x) memoEdit(x); return; }
   const ml = e.target.closest("[data-uid]"); if (ml) { setTab("mail"); setTimeout(() => openMail(Number(ml.dataset.uid)).catch(() => {}), 300); return; }
   const q = e.target.closest("[data-q]"); if (!q) return;
@@ -4049,6 +4095,7 @@ $("#homeReload").onclick = () => { S.accounts = []; refresh(true); };
 document.addEventListener("click", e => {
   const g = e.target.closest("tr[data-gomonth]"); if (g) { S.month = g.dataset.gomonth; S.sel.clear(); setTab("scad"); }
 });
+homeRestore();
 start();
 </script>
 </body>
