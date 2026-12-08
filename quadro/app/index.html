@@ -846,7 +846,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 40;
+const APP_VERSION = 41;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -2358,7 +2358,7 @@ function renderInbox(log){
   $("#ibOn").checked = c.inbox_on !== false;
   const show = l => { $("#ibLog").innerHTML = (l || []).length ? `<div style="font-weight:600;margin-bottom:6px">Ultimi file</div><table><tbody>${l.slice(0, 10).map(x => `<tr>
       <td style="width:120px">${esc(dIt(x.when.slice(0,10)))} ${esc(x.when.slice(11,16))}</td>
-      <td>${x.ok && x.type === "mail" ? `<b>Mail inviata</b> a ${esc(x.cliente)}<div class="sub">${esc(x.subject || "")}</div>` : x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
+      <td>${x.ok && x.type === "ha" ? `<b>Controllo di Claude</b> su Home Assistant<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "mail" ? `<b>Mail inviata</b> a ${esc(x.cliente)}<div class="sub">${esc(x.subject || "")}</div>` : x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
                  : `<span class="tag late">non importato</span> ${esc(x.file)}<div class="sub">${esc(x.error || "")}</div>`}</td>
       <td class="num">${x.ok && x.net ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
   if (log) show(log); else fetch("api/inbox").then(r => r.json()).then(j => show(j.log)).catch(() => {});

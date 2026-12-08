@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 40
+VERSION = 41
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -659,6 +659,119 @@ def ha_call(method, path, data=None):
         return json.loads(raw) if raw else None
 
 
+def ha_ws(commands, timeout=30):
+    """Comandi WebSocket a Home Assistant (via Supervisor), per backup e stato. Restituisce i risultati in ordine."""
+    import socket as _s, struct, base64 as _b64, os as _os
+    tok = os.environ.get("SUPERVISOR_TOKEN")
+    if not tok:
+        raise RuntimeError("SUPERVISOR_TOKEN mancante")
+    sock = _s.create_connection(("supervisor", 80), timeout=timeout)
+    try:
+        key = _b64.b64encode(_os.urandom(16)).decode()
+        sock.sendall(("GET /core/websocket HTTP/1.1\r\nHost: supervisor\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                      f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            ch = sock.recv(4096)
+            if not ch:
+                raise RuntimeError("websocket chiuso")
+            buf += ch
+        head, buf = buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise RuntimeError("websocket rifiutato: " + head.split(b"\r\n")[0].decode(errors="replace"))
+        state = {"buf": buf}
+
+        def need(n):
+            while len(state["buf"]) < n:
+                ch = sock.recv(65536)
+                if not ch:
+                    raise RuntimeError("websocket chiuso")
+                state["buf"] += ch
+            out, state["buf"] = state["buf"][:n], state["buf"][n:]
+            return out
+
+        def recv():
+            msg = b""
+            while True:
+                b1, b2 = need(2)
+                op, ln = b1 & 0x0F, b2 & 0x7F
+                if ln == 126:
+                    ln = struct.unpack(">H", need(2))[0]
+                elif ln == 127:
+                    ln = struct.unpack(">Q", need(8))[0]
+                mask = need(4) if b2 & 0x80 else None
+                data = need(ln)
+                if mask:
+                    data = bytes(c ^ mask[i % 4] for i, c in enumerate(data))
+                if op == 8:
+                    raise RuntimeError("websocket chiuso")
+                if op == 9:
+                    send(data, 10)
+                    continue
+                if op in (0, 1, 2):
+                    msg += data
+                    if b1 & 0x80:
+                        return json.loads(msg.decode("utf-8"))
+
+        def send(payload, op=1):
+            if isinstance(payload, dict):
+                payload = json.dumps(payload).encode()
+            mask = _os.urandom(4)
+            ln = len(payload)
+            hdr = bytes([0x80 | op])
+            if ln < 126:
+                hdr += bytes([0x80 | ln])
+            elif ln < 65536:
+                hdr += bytes([0x80 | 126]) + struct.pack(">H", ln)
+            else:
+                hdr += bytes([0x80 | 127]) + struct.pack(">Q", ln)
+            sock.sendall(hdr + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(payload)))
+
+        if recv().get("type") != "auth_required":
+            raise RuntimeError("risposta inattesa")
+        send({"type": "auth", "access_token": tok})
+        if recv().get("type") != "auth_ok":
+            raise RuntimeError("accesso a Home Assistant negato")
+        out = []
+        for i, cmd in enumerate(commands, start=1):
+            send(dict(cmd, id=i))
+            while True:
+                r = recv()
+                if r.get("id") == i and r.get("type") == "result":
+                    out.append({"type": cmd.get("type"), "success": r.get("success"), "result": r.get("result"), "error": r.get("error")})
+                    break
+        return out
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+
+# Comandi che Claude può chiedere a Home Assistant dalla casella: lettura e gestione dei backup, stato generale.
+HA_WS_ALLOWED = ("get_config", "backup/info", "backup/config/info", "backup/agents/info", "backup/details",
+                 "backup/config/update", "backup/generate_with_automatic_settings", "hassio/addon/info", "supervisor/api")
+
+
+def ha_request(req):
+    cmds = [c for c in (req.get("ws") or []) if isinstance(c, dict)]
+    bad = [c.get("type") for c in cmds if c.get("type") not in HA_WS_ALLOWED]
+    if bad:
+        raise ValueError("comando non consentito: " + ", ".join(map(str, bad)))
+    if any(c.get("type") == "supervisor/api" and str(c.get("method", "get")).lower() != "get" for c in cmds):
+        raise ValueError("supervisor/api solo in lettura")
+    out = {"when": datetime.now().isoformat(timespec="seconds"), "quadro_version": VERSION}
+    if cmds:
+        out["ws"] = ha_ws(cmds)
+    pats = [str(x) for x in (req.get("states") or [])]
+    if pats:
+        import fnmatch
+        allst = ha_call("GET", "/states") or []
+        out["states"] = [{"entity_id": x["entity_id"], "state": x.get("state"), "attributes": x.get("attributes"), "last_changed": x.get("last_changed")}
+                         for x in allst if any(fnmatch.fnmatch(x["entity_id"], p) for p in pats)][:200]
+    return out
+
+
 def ha_notify_targets():
     opt = {}
     try:
@@ -948,6 +1061,11 @@ def dico_firma_save(data):
 
 
 def inbox_import(conf, d):
+    if isinstance(d, dict) and isinstance(d.get("ha"), dict):
+        name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "risposta"))[:80] or "risposta"
+        res = ha_request(d["ha"])
+        dbx_upload(conf, f"/risposte/{name}.json", json.dumps(res, ensure_ascii=False, indent=1, default=str).encode("utf-8"))
+        return {"type": "ha", "id": None, "number": "", "cliente": "Home Assistant", "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("mail"), dict):
         m = d["mail"]
         body = str(m.get("body") or "")
@@ -1006,6 +1124,14 @@ def inbox_log_add(entry):
     save_conf(conf)
 
 
+def dbx_upload(conf, path, raw):
+    hdr = {"Authorization": "Bearer " + dbx_token(conf), "User-Agent": "Quadro", "Content-Type": "application/octet-stream",
+           "Dropbox-API-Arg": json.dumps({"path": path, "mode": "overwrite", "mute": True}, ensure_ascii=True)}
+    req = urllib.request.Request("https://content.dropboxapi.com/2/files/upload", data=raw, method="POST", headers=hdr)
+    with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as r:
+        return json.loads(r.read() or b"{}")
+
+
 def inbox_tick(conf):
     try:
         res = dbx_call(conf, "files/list_folder", {"path": "/inbox"})
@@ -1030,7 +1156,9 @@ def inbox_tick(conf):
                 dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/fatti/{f['name']}", "autorename": True})
             except Exception:
                 dbx_call(conf, "files/delete_v2", {"path": f["path_lower"]})
-            if r["type"] == "mail":
+            if r["type"] == "ha":
+                pass      # richiesta di Claude a Home Assistant: nessuna notifica
+            elif r["type"] == "mail":
                 notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}")
             elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.")
