@@ -1,9 +1,9 @@
 {
- "version": 55,
- "notes": "Grafica: Home pi\u00f9 compatta, icone uniformi, ricerca nella Home, cantieri pi\u00f9 chiari",
+ "version": 56,
+ "notes": "iPhone: barra in basso sempre visibile dentro Home Assistant",
  "sha256": {
-  "server.py": "32e7954eaf6e3d62b7762784acec2d2579fa4760d6ab85f19b1d3351e588ee47",
-  "index.html": "681a61e5ac265c7a1e3a942c88a3748ba237dc00007997e66dc72d8e16972856",
+  "server.py": "a7aec58d278834055c86a1751d0261e9dd7f12cec2ccd8335a3f5b51381c1a06",
+  "index.html": "1dfa3c023a64517c3b10fccbb13e01d8eea75de9ca79f71de161556f0971fbf3",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

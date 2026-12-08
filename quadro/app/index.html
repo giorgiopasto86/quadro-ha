@@ -508,6 +508,19 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 }
 body:not(.in-ha) .haonly{display:none!important}
 
+
+/* ---- v56: barra in basso sempre visibile dentro l'app Home Assistant (iPhone) ---- */
+@media (max-width:720px){
+  html.shell, html.shell body{height:var(--apph,100dvh);min-height:0;overflow:hidden;overscroll-behavior:none}
+  html.shell body{display:flex;flex-direction:column}
+  html.shell main{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:24px!important}
+  html.shell header{order:2;flex:none;width:100%;align-self:stretch}
+  html.shell header nav{width:100%;box-sizing:border-box}
+  html.shell body.in-ha header nav{position:static;bottom:auto}
+  html.shell .modal{inset:auto;top:0;left:0;right:0;height:var(--apph,100dvh)}
+  html.shell .modal .box{max-height:calc(var(--apph,100dvh) * .92)}
+  html.shell #toast{bottom:auto;top:calc(var(--apph,100dvh) - 150px);left:12px;right:12px;justify-content:flex-end}
+}
 /* ---- v55: ritocchi grafici ---- */
 .ico{width:1.05em;height:1.05em;vertical-align:-.17em;flex:none;display:inline-block}
 .btn .ico{margin-right:2px}
@@ -1099,7 +1112,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 55;
+const APP_VERSION = 56;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1201,23 +1214,42 @@ function setTab(t){
 }
 // Dentro Home Assistant la pagina sta in un riquadro che può essere più alto della parte visibile
 // (la barra di HA in alto lo spinge giù): misuro quanto esce sotto e alzo la barra in basso di tanto.
+// Dentro l'app Home Assistant su iPhone il riquadro di Quadro è spesso più alto della parte visibile.
+// Quadro allora si dimensiona sull'area davvero visibile: la pagina scorre dentro <main> e la barra
+// in basso fa parte dell'impaginazione (non è "fissa"), quindi non può finire fuori schermo.
 function fitNav(){
-  let lift = 0;
+  const root = document.documentElement;
+  const shell = document.body.classList.contains("in-ha") && window.matchMedia("(max-width:720px)").matches;
+  root.classList.toggle("shell", shell);
+  let h = window.innerHeight;
   try {
     const fe = window.frameElement, top = window.top;
-    if (fe && top) {
-      const r = fe.getBoundingClientRect(), vis = (top.visualViewport ? top.visualViewport.height : top.innerHeight) - Math.max(0, r.top);
-      lift = Math.max(0, Math.round(window.innerHeight - vis));
-      if (lift > 200) lift = 0;
+    if (fe && top && top !== window) {
+      const r = fe.getBoundingClientRect();
+      const vis = (top.visualViewport ? top.visualViewport.height : top.innerHeight) - Math.max(0, r.top);
+      if (vis > 250) h = Math.min(h, Math.round(vis));
     }
   } catch (e) {}
-  document.documentElement.style.setProperty("--navlift", lift + "px");
+  if (root.style.getPropertyValue("--apph") !== h + "px") root.style.setProperty("--apph", h + "px");
+  root.style.setProperty("--navlift", "0px");
+}
+function scrollApp(opts){
+  if (document.documentElement.classList.contains("shell")) $("main").scrollTo(opts); else window.scrollTo(opts);
 }
 fitNav();
 window.addEventListener("resize", fitNav);
-try { window.top.addEventListener("resize", fitNav); if (window.top.visualViewport) window.top.visualViewport.addEventListener("resize", fitNav); } catch (e) {}
+window.addEventListener("orientationchange", () => setTimeout(fitNav, 300));
+try {
+  const t = window.top;
+  if (t && t !== window) {
+    t.addEventListener("resize", fitNav); t.addEventListener("scroll", fitNav, {passive: true});
+    if (t.visualViewport) { t.visualViewport.addEventListener("resize", fitNav); t.visualViewport.addEventListener("scroll", fitNav); }
+  }
+} catch (e) {}
+document.addEventListener("focusout", () => setTimeout(fitNav, 350));
 [300, 1000, 2500, 5000].forEach(ms => setTimeout(fitNav, ms));
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { fitNav(); setTimeout(fitNav, 500); } });
+setInterval(() => { if (!document.hidden) fitNav(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { fitNav(); setTimeout(fitNav, 500); setTimeout(fitNav, 1500); } });
 $("#navMore").onclick = () => {
   const groups = []; let g = null;
   for (const el of document.querySelectorAll("#nav > *")) {
@@ -2438,7 +2470,7 @@ $("#reload").onclick = () => { S.accounts = []; refresh(true); };
 async function start(){
   try {
     const ss = await (await fetch("api/session")).json();
-    S.onMac = !!ss.on_mac; S.addon = !!ss.addon; document.body.classList.toggle("in-ha", S.addon);
+    S.onMac = !!ss.on_mac; S.addon = !!ss.addon; document.body.classList.toggle("in-ha", S.addon); fitNav();
     if ((ss.v || 0) < APP_VERSION) $("#updBanner").classList.remove("hidden");
     if (S.addon && ss.authed) updInfo(false).then(u => { if (u.available) { $("#updBanner").innerHTML = `C'è un aggiornamento di Quadro (versione ${u.latest}): vai in <b>Impostazioni</b> e premi <b>Aggiorna adesso</b>.`; $("#updBanner").classList.remove("hidden"); } }).catch(() => {});
     $("#logoutBtn").classList.toggle("hidden", !ss.has_password || S.onMac);
@@ -2593,7 +2625,7 @@ async function openMail(uid){
   const row = S.mail.rows.find(r => r.uid === uid);
   if (row && !row.seen) { row.seen = true; if (folder === "INBOX") setBadge(Math.max(0, (parseInt($("#mailBadge").textContent) || 0) - 1)); }
   drawMailList(); drawMail();
-  if (window.matchMedia("(max-width:820px)").matches) window.scrollTo({top:0});
+  if (window.matchMedia("(max-width:820px)").matches) scrollApp({top:0});
 }
 function mailFrameDoc(html, imgs){
   const ext = imgs ? " https: http:" : "";
@@ -3285,7 +3317,7 @@ function dicoEdit(d){
       await renderDico(true); await dicoShowPdf(saved); }
     catch (e) { showMsg("#dkMsg", esc(e.message)); } finally { $("#dkSave").disabled = false; }
   };
-  window.scrollTo({top:0});
+  scrollApp({top:0});
 }
 // ----- timbro e firma -----
 async function dicoFirmaLoad(force){
@@ -3934,7 +3966,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest(".yearbar, #fatYears tr[data-y]"); if (!b) return;
   const y = b.dataset.y, cy = todayIso().slice(0,4);
   S.month = y === cy ? todayIso().slice(0,7) : `${y}-12`; renderMonth();
-  renderFat().catch(err => showMsg("#fatMsg", esc(err.message))); window.scrollTo({top:0, behavior:"smooth"});
+  renderFat().catch(err => showMsg("#fatMsg", esc(err.message))); scrollApp({top:0, behavior:"smooth"});
 });
 // ---------- HOME ----------
 async function loadReceivables(force){
