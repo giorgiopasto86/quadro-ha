@@ -846,7 +846,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 35;
+const APP_VERSION = 36;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -2381,9 +2381,9 @@ function renderInbox(log){
   $("#ibOn").checked = c.inbox_on !== false;
   const show = l => { $("#ibLog").innerHTML = (l || []).length ? `<div style="font-weight:600;margin-bottom:6px">Ultimi file</div><table><tbody>${l.slice(0, 10).map(x => `<tr>
       <td style="width:120px">${esc(dIt(x.when.slice(0,10)))} ${esc(x.when.slice(11,16))}</td>
-      <td>${x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
+      <td>${x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
                  : `<span class="tag late">non importato</span> ${esc(x.file)}<div class="sub">${esc(x.error || "")}</div>`}</td>
-      <td class="num">${x.ok ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
+      <td class="num">${x.ok && x.net ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
   if (log) show(log); else fetch("api/inbox").then(r => r.json()).then(j => show(j.log)).catch(() => {});
 }
 async function ibPost(path, body){
@@ -2965,7 +2965,9 @@ $("#dicoFirma").onclick = async () => {
   const box = k => `<div style="flex:1;min-width:150px"><div class="muted" style="font-size:13px;margin-bottom:4px">${k === "timbro" ? "Timbro della ditta" : "Firma di Pastorelli Giuliano"}</div>
       <div id="fp_${k}" style="height:110px;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff">${f[k] ? `<img src="${f[k]}" style="max-height:100px;max-width:100%">` : `<span class="muted">nessuna</span>`}</div>
       <input type="file" accept="image/*" data-fk="${k}" style="margin-top:6px;max-width:100%">${f[k] ? ` <a href="#" data-fdel="${k}" style="font-size:13px">togli</a>` : ""}</div>`;
-  const draw = () => { $("#shBody .fbox").innerHTML = box("timbro") + box("firma"); };
+  const draw = () => { $("#shBody .fbox").innerHTML = f.unico
+    ? `<div style="flex:1"><div class="muted" style="font-size:13px;margin-bottom:4px">Timbro con firma (dalle DiCo Nespoli)</div><div style="height:110px;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff"><img src="${f.unico}" style="max-height:100px;max-width:100%"></div> <a href="#" data-fdel="unico" style="font-size:13px">togli e usa foto separate</a></div>`
+    : box("timbro") + box("firma"); };
   sheet("Timbro e firma per le DiCo", `<p class="muted" style="margin-top:0">Fai una foto a timbro e firma su un <b>foglio bianco</b>, ben illuminato e dritto. Quadro toglie lo sfondo e li mette sopra le righe delle firme (dichiarante, responsabile tecnico e allegato materiali). La firma del committente resta da fare a mano.</p>
     <div class="fbox" style="display:flex;gap:12px;flex-wrap:wrap"></div>`, [
     {label:"Annulla"},
@@ -3038,9 +3040,11 @@ async function dicoPdf(d){
   flow([["ogni responsabilità per sinistri a persone o a cose derivanti da manomissione dell'impianto da parte di terzi ovvero da carenze di manutenzione o riparazione.", 0]], {after:7});
   pdf.setFontSize(FS); font(false); pdf.text(L("data "), M, y); font(true); pdf.text(dIt(d.data), M + pdf.getTextWidth("data "), y);
   font(true); pdf.text("IL DICHIARANTE", 210 - M - 45, y); y += 12; pdf.setLineWidth(0.2); pdf.line(210 - M - 60, y, 210 - M, y);
-  putImg(FIRMA.timbro, 210 - M - 98, y + 4, 34, 26); putImg(FIRMA.firma, 210 - M - 60, y - 0.5, 60, 11); y += 8;
+  if (FIRMA.unico) putImg(FIRMA.unico, 210 - M - 52, y + 4, 44, 19);   // timbro con firma sopra, come nelle DiCo Nespoli
+  else { putImg(FIRMA.timbro, 210 - M - 98, y + 4, 34, 26); putImg(FIRMA.firma, 210 - M - 60, y - 0.5, 60, 11); } y += 8;
   font(false); pdf.text("per presa visione il committente", M, y); font(true); pdf.text("IL RESPONSABILE TECNICO", 210 - M - 52, y); y += 12;
-  pdf.line(M, y, M + 60, y); pdf.line(210 - M - 60, y, 210 - M, y); putImg(FIRMA.firma, 210 - M - 60, y - 0.5, 60, 11);
+  pdf.line(M, y, M + 60, y); pdf.line(210 - M - 60, y, 210 - M, y);
+  if (FIRMA.unico) putImg(FIRMA.unico, 210 - M - 52, y + 4, 44, 19); else putImg(FIRMA.firma, 210 - M - 60, y - 0.5, 60, 11);
   // ---------- pagina 2: avvertenze e legenda ----------
   pdf.addPage(); y = 20;
   flow([["AVVERTENZE PER IL COMMITTENTE: responsabilità del committente o del proprietario, art. 8 (10)", true]], {after:2});
@@ -3075,7 +3079,8 @@ async function dicoPdf(d){
   pdf.setFontSize(FS); font(false); pdf.text("Data", M, y); font(true); pdf.text(dIt(d.data), M, y + 5);
   font(false); pdf.text("Il committente", 95, y); font(true); pdf.text(DICO_DITTA.nome, 210 - M - 40, y);
   pdf.line(95, y + 12, 140, y + 12); pdf.line(210 - M - 45, y + 12, 210 - M, y + 12);
-  putImg(FIRMA.timbro, 210 - M - 45, y + 30, 34, 24); putImg(FIRMA.firma, 210 - M - 47, y + 11.5, 49, 8.5);
+  if (FIRMA.unico) putImg(FIRMA.unico, 210 - M - 46.5, y + 15, 44, 19);
+  else { putImg(FIRMA.timbro, 210 - M - 45, y + 30, 34, 24); putImg(FIRMA.firma, 210 - M - 47, y + 11.5, 49, 8.5); }
   return pdf.output("blob");
 }
 async function dicoFileObj(d){ const name = dicoFile(d) + ".pdf"; return new File([await dicoPdf(d)], name, {type:"application/pdf"}); }

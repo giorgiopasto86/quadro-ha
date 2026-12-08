@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 35
+VERSION = 36
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -373,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.send_json(400, {"error": "immagine troppo grande"})
             out = {}
-            for k in ("timbro", "firma"):
+            for k in ("timbro", "firma", "unico"):
                 v = data.get(k)
                 if v and not (isinstance(v, str) and v.startswith("data:image/png;base64,") and len(v) < 2_500_000):
                     return self.send_json(400, {"error": "immagine non valida"})
@@ -929,7 +929,28 @@ def inbox_template(conf, typ, d):
     return next((t for t in fic_templates(conf, typ) if rx.search(str(t.get("name") or ""))), None)
 
 
+def dico_firma_save(data):
+    out = {}
+    for k in ("timbro", "firma", "unico"):
+        v = data.get(k)
+        if v and not (isinstance(v, str) and v.startswith("data:image/png;base64,") and len(v) < 2_500_000):
+            raise ValueError("immagine non valida")
+        if v:
+            out[k] = v
+    if not out:
+        raise ValueError("nessuna immagine")
+    with LOCK:
+        os.makedirs(CONF_DIR, exist_ok=True)
+        fp = os.path.join(CONF_DIR, "dico_firma.json")
+        with open(fp + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(out, f)
+        os.replace(fp + ".tmp", fp)
+
+
 def inbox_import(conf, d):
+    if isinstance(d, dict) and isinstance(d.get("dico_firma"), dict):
+        dico_firma_save(d["dico_firma"])
+        return {"type": "dico_firma", "id": None, "number": "", "cliente": "Timbro e firma DiCo", "net": 0, "client_created": False}
     cid = conf["company_id"]
     if not isinstance(d, dict) or not d.get("sezioni"):
         raise ValueError("file non valido")
@@ -1001,8 +1022,11 @@ def inbox_tick(conf):
                 dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/fatti/{f['name']}", "autorename": True})
             except Exception:
                 dbx_call(conf, "files/delete_v2", {"path": f["path_lower"]})
-            label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
-            notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""))
+            if r["type"] == "dico_firma":
+                notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.")
+            else:
+                label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
+                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""))
             inbox_log_add({"when": when, "file": f["name"], "ok": True, **r})
             n += 1
         except Exception as e:

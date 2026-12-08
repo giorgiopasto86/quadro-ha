@@ -1,9 +1,9 @@
 {
- "version": 35,
- "notes": "Corretto: gli ordini cliente prendono davvero il modello \u00abLight Smoke - Contabilit\u00e0\u00bb.",
+ "version": 36,
+ "notes": "DiCo: timbro con firma sopra (come nelle DiCo Nespoli), anche caricato dalla casella da Claude.",
  "sha256": {
-  "server.py": "8344e2d7159fc9b8b059644b85a1ef7fec07e164956001c65982fbda4fe1caf6",
-  "index.html": "22203c1d11f361a1f6d0219ca54e8beaeb6ed4dd9f348a248d44f607682e671a",
+  "server.py": "ffc2f7af672f15853b59a6cf2e2ce9b5902f464fff0ba6a2735a33a8f6a95712",
+  "index.html": "a1d7e7dd6d3640ba9b91c8d874345d4c0c21ac8a0cb73bb718ff62df2f4d6c3a",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
