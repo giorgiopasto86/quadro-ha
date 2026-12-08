@@ -96,6 +96,20 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .loading{padding:28px;text-align:center;color:var(--muted)}
 .hidden{display:none!important}
 .rate-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:6px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:8px 10px 12px}
+.cal .dw{font-size:11.5px;color:var(--muted);text-align:center;padding:4px 0;text-transform:uppercase}
+.cal button{border:0;background:none;font:inherit;font-size:15px;padding:7px 0 9px;border-radius:10px;cursor:pointer;position:relative;color:var(--ink)}
+.cal button.out{color:#c9c2c0}
+.cal button.today{font-weight:700;color:var(--brand)}
+.cal button.sel{background:var(--brand);color:#fff}
+.cal button.has::after{content:"";position:absolute;left:50%;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--brand)}
+.cal button.sel.has::after{background:#fff}
+.ag-row{display:flex;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.ag-row:last-child{border-bottom:0}
+.ag-row .hr{flex:none;width:52px;font-weight:700;font-size:15px;color:var(--brand-dark)}
+.ag-row .tx{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.ag-row.past{opacity:.55}
+.ag-day{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#faf8f7;border-bottom:1px solid var(--line)}
 .memo-add{display:flex;gap:8px}
 .memo-add input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
 .memo-seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
@@ -249,6 +263,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
   <nav id="nav">
     <button data-tab="home" class="on">Home</button>
     <button data-tab="memo">Promemoria<span class="badge hidden" id="memoBadge"></span></button>
+    <button data-tab="ag">Agenda<span class="badge hidden" id="agBadge"></span></button>
     <button data-tab="mail">Posta<span class="badge hidden" id="mailBadge"></span></button>
     <button data-tab="fat">Fatturato</button>
     <button data-tab="scad">Scadenzario</button>
@@ -482,6 +497,16 @@ nav button.on .badge{background:#fff;color:var(--brand)}
   </section>
 
   <!-- DICO -->
+  <section id="tab-ag" class="hidden">
+    <div id="agMsg"></div>
+    <div class="card">
+      <h2><button class="btn small" id="agPrev" aria-label="Mese precedente">‹</button><span id="agMonth" style="flex:1;text-align:center"></span><button class="btn small" id="agNext" aria-label="Mese successivo">›</button></h2>
+      <div class="cal" id="agCal"></div>
+    </div>
+    <div class="card"><h2><span id="agDayTitle"></span><span class="spacer"></span><button class="btn small primary" id="agNew" style="font-weight:600">+ Appuntamento</button></h2><div id="agDay"></div></div>
+    <div class="card"><h2>Prossimi appuntamenti</h2><div id="agNextList"></div></div>
+  </section>
+
   <section id="tab-memo" class="hidden">
     <div id="memoMsg"></div>
     <div class="card">
@@ -689,7 +714,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -774,14 +799,15 @@ function setTab(t){
   const navT = (t === "rap" || t === "dico") ? "doc" : t;
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","memo","mail","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo"].includes(t));
+  ["home","memo","ag","mail","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag"].includes(t));
   refresh();
 }
 function renderMonth(){ const [y,m] = S.month.split("-").map(Number); $("#mLabel").textContent = `${MESI[m-1]} ${y}`; }
 async function refresh(force){
   renderMonth();
   if (S.tab === "set") renderMailSettings();
+  if (S.tab === "ag") { try { await renderAg(force); } catch (e) { showMsg("#agMsg", esc(e.message)); } return; }
   if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
   if (S.tab === "mail") { try { await renderMail(force); } catch (e) { showMsg("#mailMsg", esc(e.message)); } return; }
@@ -1788,7 +1814,7 @@ async function start(){
     $("#logoutBtn").classList.toggle("hidden", !ss.has_password || S.onMac);
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");
-    await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {});
+    await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {}); agLoad().catch(() => {});
   } catch (e) { if (e.message !== "login") showMsg("#scadMsg", "Non riesco a contattare l'app."); }
 }
 function showLogin(){ $("#login").classList.add("show"); setTimeout(() => $("#loginPw").focus(), 50); }
@@ -2191,6 +2217,91 @@ async function dicoOpen(id){
     {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare la DiCo?", `<p>${esc(d.committente)} · ${esc(d.via)}. Non si può annullare.</p>`)) return true;
       await dicoApi("POST", "/delete", {id:d.id}); S.dico.list = null; toast("DiCo eliminata."); renderDico(true); }},
     {label:"Chiudi"}]);
+}
+
+
+// ----- agenda -----
+const AG_AVV = [[0,"Nessun avviso"],[15,"15 minuti prima"],[30,"30 minuti prima"],[60,"1 ora prima"],[120,"2 ore prima"],[1440,"Il giorno prima"]];
+const GIORNI = ["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"];
+const A = { items: null, month: todayIso().slice(0,7), sel: todayIso() };
+async function agLoad(){
+  const r = await fetch("api/agenda", {cache: "no-store"});
+  if (r.status === 401) { showLogin(); throw new ApiError("login"); }
+  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); A.items = j.data || []; agBadge();
+}
+async function agSave(){
+  const r = await fetch("api/agenda", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: A.items})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.error || "Non salvato", true); return false; }
+  A.items = j.data; agBadge(); return true;
+}
+function agBadge(){
+  const n = (A.items || []).filter(x => x.date === todayIso()).length;
+  $("#agBadge").textContent = n; $("#agBadge").classList.toggle("hidden", !n);
+}
+const agSort = (a, b) => (a.date + (a.time || "99")) < (b.date + (b.time || "99")) ? -1 : 1;
+function agDayLabel(d){
+  const t = todayIso(); const dt = new Date(d + "T12:00:00");
+  const tmd = new Date(); tmd.setDate(tmd.getDate() + 1);
+  const tm = `${tmd.getFullYear()}-${String(tmd.getMonth()+1).padStart(2,"0")}-${String(tmd.getDate()).padStart(2,"0")}`;
+  const base = `${GIORNI[dt.getDay()]} ${dt.getDate()} ${MESI[dt.getMonth()].toLowerCase()}`;
+  return d === t ? "Oggi · " + base : d === tm ? "Domani · " + base : base;
+}
+function agRow(x, past){
+  return `<div class="ag-row${past ? " past" : ""}" data-ag="${esc(x.id)}"><div class="hr">${x.time ? esc(x.time) : "—"}</div>
+    <div class="tx">${esc(x.text)}${x.place ? `<div class="muted" style="font-size:13.5px">📍 ${esc(x.place)}</div>` : ""}${x.note ? `<div class="muted" style="font-size:13px">${esc(x.note)}</div>` : ""}</div></div>`;
+}
+async function renderAg(force){
+  if (!A.items || force) await agLoad();
+  const [y, m] = A.month.split("-").map(Number);
+  $("#agMonth").textContent = `${MESI[m-1][0].toUpperCase()}${MESI[m-1].slice(1)} ${y}`;
+  const first = new Date(y, m - 1, 1); const off = (first.getDay() + 6) % 7;
+  const days = new Set(A.items.map(x => x.date)); const t = todayIso();
+  let html = ["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].map(d => `<div class="dw">${d}</div>`).join("");
+  for (let i = 0; i < 42; i++) {
+    const dt = new Date(y, m - 1, 1 - off + i);
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+    if (i >= 35 && dt.getMonth() !== m - 1) break;
+    html += `<button data-d="${iso}" class="${dt.getMonth() !== m - 1 ? "out " : ""}${iso === t ? "today " : ""}${iso === A.sel ? "sel " : ""}${days.has(iso) ? "has" : ""}">${dt.getDate()}</button>`;
+  }
+  $("#agCal").innerHTML = html;
+  $("#agDayTitle").textContent = agDayLabel(A.sel);
+  const nowHm = new Date().toTimeString().slice(0,5);
+  const dayItems = A.items.filter(x => x.date === A.sel).sort(agSort);
+  $("#agDay").innerHTML = dayItems.length ? dayItems.map(x => agRow(x, x.date < t || (x.date === t && x.time && x.time < nowHm))).join("") : `<div class="empty">Nessun appuntamento.</div>`;
+  const next = A.items.filter(x => x.date > t || (x.date === t && (!x.time || x.time >= nowHm))).sort(agSort).slice(0, 30);
+  let last = ""; let nh = "";
+  for (const x of next) { if (x.date !== last) { nh += `<div class="ag-day">${agDayLabel(x.date)}</div>`; last = x.date; } nh += agRow(x); }
+  $("#agNextList").innerHTML = nh || `<div class="empty">Nessun appuntamento in arrivo.</div>`;
+}
+function agShiftMonth(n){ const [y, m] = A.month.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); A.month = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; renderAg(); }
+$("#agPrev").onclick = () => agShiftMonth(-1);
+$("#agNext").onclick = () => agShiftMonth(1);
+$("#agCal").onclick = e => { const b = e.target.closest("[data-d]"); if (!b) return; A.sel = b.dataset.d; if (A.sel.slice(0,7) !== A.month) A.month = A.sel.slice(0,7); renderAg(); };
+$("#agNew").onclick = () => agEdit({id: "", text: "", date: A.sel, time: "", place: "", note: "", avviso: 60});
+$("#tab-ag").addEventListener("click", e => { const r = e.target.closest("[data-ag]"); if (!r) return; const x = A.items.find(i => i.id === r.dataset.ag); if (x) agEdit(x); });
+function agEdit(x){
+  const isNew = !x.id;
+  sheet(isNew ? "Nuovo appuntamento" : "Appuntamento", `<div class="grid">
+      <label class="f wide">Cosa <input id="aeText" value="${esc(x.text)}" placeholder="Es. Sopralluogo da Luigi"></label>
+      <label class="f">Giorno <input type="date" id="aeDate" value="${esc(x.date)}"></label>
+      <label class="f">Ora <input type="time" id="aeTime" value="${esc(x.time || "")}"></label>
+      <label class="f wide">Dove <input id="aePlace" value="${esc(x.place || "")}" placeholder="Indirizzo o cliente (facoltativo)"></label>
+      <label class="f wide">Note <input id="aeNote" value="${esc(x.note || "")}" placeholder="Facoltativo"></label>
+      <label class="f wide">Avviso sull'iPhone <select id="aeAvv">${AG_AVV.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label></div>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">L'avviso arriva solo se hai messo l'ora. Alle 7 di mattina ricevi anche il riepilogo della giornata.</p>`, [
+    {label: "Salva", cls: "primary", fn: async () => {
+      const text = $("#aeText").value.trim(), date = $("#aeDate").value;
+      if (!text || !date) throw new Error("Scrivi cosa e scegli il giorno.");
+      const v = {text, date, time: $("#aeTime").value || "", place: $("#aePlace").value.trim(), note: $("#aeNote").value.trim(), avviso: Number($("#aeAvv").value)};
+      if (isNew) A.items.push(Object.assign({id: ""}, v)); else Object.assign(x, v);
+      if (!await agSave()) return true;
+      A.sel = date; A.month = date.slice(0,7); renderAg(); toast("Appuntamento salvato."); }},
+    ...(isNew ? [] : [{label: "Elimina", cls: "danger", fn: async () => {
+      if (!await confirmBox("Eliminare l'appuntamento?", `<p>${esc(x.text)} · ${dIt(x.date)} ${esc(x.time || "")}</p>`)) return true;
+      A.items = A.items.filter(i => i !== x); await agSave(); renderAg(); }}]),
+    {label: "Chiudi"}]);
+  $("#aeAvv").value = String(x.avviso || 0);
+  if (isNew) setTimeout(() => $("#aeText").focus(), 50);
 }
 
 // ----- promemoria -----

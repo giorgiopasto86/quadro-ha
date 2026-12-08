@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 15
+VERSION = 16
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -291,6 +291,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, update_check(force="force" in (urlsplit(self.path).query or "")))
         if path == "/api/memo":
             return self.send_json(200, {"data": memo_load()})
+        if path == "/api/agenda":
+            return self.send_json(200, {"data": agenda_load()})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
         if path == "/api/dico-firma":
@@ -319,6 +321,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "login", "login": True})
         if path == "/api/config":
             return self.set_config()
+        if path == "/api/agenda":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                return self.send_json(200, {"data": agenda_save(data.get("items"))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e) or "dati non validi"})
         if path == "/api/memo":
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -1355,6 +1363,96 @@ def memo_save(items):
     return out
 
 
+# ---- agenda appuntamenti -------------------------------------------------
+AGENDA_FILE = os.path.join(CONF_DIR, "agenda.json")
+AGENDA_LOCK = threading.Lock()
+
+
+def agenda_load():
+    try:
+        with open(AGENDA_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def agenda_write(items):
+    os.makedirs(CONF_DIR, exist_ok=True)
+    tmp = AGENDA_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False)
+    os.replace(tmp, AGENDA_FILE)
+
+
+def agenda_save(items):
+    if not isinstance(items, list) or len(items) > 5000:
+        raise ValueError("elenco non valido")
+    with AGENDA_LOCK:
+        old = {x.get("id"): x for x in agenda_load()}
+        out = []
+        for it in items:
+            if not isinstance(it, dict):
+                raise ValueError("voce non valida")
+            text = str(it.get("text") or "").strip()[:300]
+            d = str(it.get("date") or "")
+            if not text or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+                continue
+            t = str(it.get("time") or "")
+            if t and not re.fullmatch(r"\d{2}:\d{2}", t):
+                t = ""
+            iid = str(it.get("id") or "")
+            if not re.fullmatch(r"[a-z0-9]{6,40}", iid):
+                iid = secrets.token_hex(6)
+            try:
+                avv = int(it.get("avviso") or 0)
+            except (TypeError, ValueError):
+                avv = 0
+            prev = old.get(iid) or {}
+            out.append({"id": iid, "text": text, "date": d, "time": t,
+                        "place": str(it.get("place") or "").strip()[:200],
+                        "note": str(it.get("note") or "").strip()[:1000],
+                        "avviso": avv if avv in (0, 15, 30, 60, 120, 1440) else 0,
+                        "notified": prev.get("notified", "")})
+        agenda_write(out)
+    return out
+
+
+def agenda_tick(conf):
+    """Avvisi prima degli appuntamenti e riepilogo del giorno alle 7."""
+    now = datetime.now()
+    today = now.date().isoformat()
+    with AGENDA_LOCK:
+        items = agenda_load()
+        changed = False
+        for x in items:
+            if not x.get("avviso") or not x.get("time"):
+                continue
+            key = f"{x['date']} {x['time']} {x['avviso']}"
+            if x.get("notified") == key:
+                continue
+            try:
+                start = datetime.strptime(f"{x['date']} {x['time']}", "%Y-%m-%d %H:%M")
+            except ValueError:
+                continue
+            if start - timedelta(minutes=x["avviso"]) <= now <= start + timedelta(minutes=5):
+                where = f" · {x['place']}" if x.get("place") else ""
+                when = "domani" if start.date() != now.date() else "oggi"
+                notify("Quadro", "Appuntamento", f"{when} alle {x['time']}: {x['text']}{where}")
+                x["notified"] = key
+                changed = True
+        if changed:
+            agenda_write(items)
+    if now.strftime("%H:%M") >= "07:00" and conf.get("last_agenda_day") != today:
+        todays = sorted((x for x in items if x.get("date") == today), key=lambda x: x.get("time") or "99")
+        if todays:
+            body = "; ".join((f"{x['time']} " if x.get("time") else "") + x["text"] for x in todays[:6])
+            notify("Quadro", f"Oggi {len(todays)} appuntament{'o' if len(todays) == 1 else 'i'}", body)
+        conf = load_conf()
+        conf["last_agenda_day"] = today
+        save_conf(conf)
+
+
 def notifier_loop():
     last_sdi = 0.0
     last_mail = 0.0
@@ -1374,6 +1472,11 @@ def notifier_loop():
                 except Exception as e:
                     sys.stderr.write(f"  [posta] controllo: {e}\n")
                 conf = load_conf()
+            try:
+                agenda_tick(conf)
+            except Exception as e:
+                sys.stderr.write(f"  [agenda] {e}\n")
+            conf = load_conf()
             if conf.get("notify_on", True) and conf.get("token") and conf.get("company_id"):
                 now = datetime.now()
                 hhmm = (conf.get("notify_time") or "08:30")
