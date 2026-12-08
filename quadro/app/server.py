@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 32
+VERSION = 33
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -414,7 +414,11 @@ class Handler(BaseHTTPRequestHandler):
                 n = inbox_tick(conf)
             except Exception as e:
                 return self.send_json(502, {"error": f"Dropbox: {e}"})
-            return self.send_json(200, {"imported": n, "log": load_conf().get("inbox_log") or []})
+            try:
+                tpls = [t.get("name") for t in fic_templates(conf, "order")]
+            except Exception:
+                tpls = []
+            return self.send_json(200, {"imported": n, "log": load_conf().get("inbox_log") or [], "order_templates": tpls})
         if path in ("/api/dico", "/api/dico/delete"):
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -899,6 +903,30 @@ def inbox_client(conf, d):
     return {k: full.get(k) for k in keep if full.get(k) not in (None, "")}, created
 
 
+def fic_templates(conf, typ):
+    cid = conf["company_id"]
+    for params in ({"type": typ}, {"type": "all"}, None):
+        try:
+            j = fic_get(conf, f"/c/{cid}/info/templates", params) or {}
+            lst = j.get("data") or []
+            if isinstance(lst, dict):
+                lst = lst.get(typ) or [x for v in lst.values() if isinstance(v, list) for x in v]
+            if lst:
+                return lst
+        except Exception:
+            pass
+    return []
+
+
+def inbox_template(conf, typ, d):
+    """Modello di stampa di Fatture in Cloud: per gli ordini dalla contabilità usa quello che si chiama «Contabilità»."""
+    want = d.get("modello") or ("contab" if typ == "order" else "")
+    if not want:
+        return None
+    rx = re.compile(re.escape(str(want)), re.I)
+    return next((t for t in fic_templates(conf, typ) if rx.search(str(t.get("name") or ""))), None)
+
+
 def inbox_import(conf, d):
     cid = conf["company_id"]
     if not isinstance(d, dict) or not d.get("sezioni"):
@@ -919,6 +947,9 @@ def inbox_import(conf, d):
     if notes:
         data["notes"] = "<br>".join(html_escape("- " + n if n else "") for n in notes)
     net = round(sum(i["qty"] * i["net_price"] for i in items), 2)
+    tpl = inbox_template(conf, typ, d)
+    if tpl:
+        data["template"] = {"id": tpl["id"]}
     if typ == "order":
         due = None
         try:
@@ -935,7 +966,7 @@ def inbox_import(conf, d):
         res = fic_send(conf, "POST", f"/c/{cid}/issued_documents", data)
     doc = (res or {}).get("data") or {}
     return {"type": typ, "id": doc.get("id"), "number": f"{doc.get('number', '')}{doc.get('numeration') or ''}",
-            "cliente": entity.get("name"), "net": net, "client_created": created}
+            "cliente": entity.get("name"), "net": net, "client_created": created, "template": (tpl or {}).get("name")}
 
 
 def inbox_log_add(entry):

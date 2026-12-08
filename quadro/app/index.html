@@ -846,7 +846,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1731,7 +1731,7 @@ async function edTypeChanged(){
   else $("#entList").innerHTML = $("#cliList").innerHTML;
 }
 async function openEditor(pre, title, editDoc){
-  S.editDoc = editDoc || null; S.edPdf = null;
+  S.editDoc = editDoc || null; S.edPdf = null; S.edTpl = null;
   await loadRef();
   pre = pre || {};
   $("#edType").innerHTML = DOC_TYPES.map(x => `<option value="${x.t}">${x.one}</option>`).join("");
@@ -1788,6 +1788,7 @@ $("#edSave").onclick = async () => {
       items_list: items.map(i => ({ name:i.name, qty:i.qty, net_price:r2(i.net_price), vat:{ id:i.vat.id }, ...(i.description ? {description:i.description} : {}) })) };
     const notes = $("#edNotes").value.trim(); if (notes) data.notes = htmlText(notes);
     if (S.edPdf && !S.editDoc) data.attachment_token = await uploadPdf(S.edPdf);
+    if (S.edTpl && !S.editDoc && type === "order") data.template = { id: S.edTpl.id };
     if (t.pay) {
       const pmId = Number($("#edPayMethod").value); if (pmId) data.payment_method = { id: pmId };
       data.e_invoice = $("#edEi").value === "1";
@@ -1930,8 +1931,15 @@ async function importQuote(){
       const notes = (d.note || []).map(n => "- " + n).concat(d.pagamento ? ["", "Pagamento: " + d.pagamento] : []).join("\n");
       const subject = [d.tipo, d.titolo].filter(Boolean).join(" ").trim() + (d.luogo ? " – " + d.luogo : "");
       const type = $("#iqType").value;
+      S._tpl = null;
+      if (type === "order") {
+        try { const tj = await api("GET", `${C()}/info/templates?type=order`); let l = tj.data || [];
+          if (!Array.isArray(l)) l = l.order || Object.values(l).flat();
+          S._tpl = (l || []).find(t => /contab/i.test(t.name || "")) || null; } catch (e) {}
+      }
       await openEditor({ type, entity: known ? { id: known.id, name: known.name } : { name: d.cliente },
         visible_subject: subject, notes, items_list: quoteItems(d, vatId) }, type === "order" ? "Ordine importato (contabilità)" : "Preventivo importato", null);
+      S.edTpl = S._tpl || null; S._tpl = null;
       S.edPdf = pdf; if (pdf) showMsg("#edMsg", `📎 Al salvataggio allego anche <b>${esc(pdf.name)}</b>.`, "ok");
       if (!known) setTimeout(() => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; },
         { name: d.cliente, city: String(d.luogo || "").split(/\s+-\s+/).pop() }), 300);
@@ -2369,7 +2377,7 @@ function renderInbox(log){
   $("#ibOn").checked = c.inbox_on !== false;
   const show = l => { $("#ibLog").innerHTML = (l || []).length ? `<div style="font-weight:600;margin-bottom:6px">Ultimi file</div><table><tbody>${l.slice(0, 10).map(x => `<tr>
       <td style="width:120px">${esc(dIt(x.when.slice(0,10)))} ${esc(x.when.slice(11,16))}</td>
-      <td>${x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}</div>`
+      <td>${x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
                  : `<span class="tag late">non importato</span> ${esc(x.file)}<div class="sub">${esc(x.error || "")}</div>`}</td>
       <td class="num">${x.ok ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
   if (log) show(log); else fetch("api/inbox").then(r => r.json()).then(j => show(j.log)).catch(() => {});
@@ -2397,7 +2405,9 @@ $("#ibLink").onclick = async () => {
 $("#ibOn").onchange = () => saveConf({ inbox_on: $("#ibOn").checked });
 $("#ibSave").onclick = async () => {
   $("#ibSave").disabled = true; showMsg("#ibMsg", "");
-  try { const j = await ibPost("check"); showMsg("#ibMsg", j.imported ? `Importati ${j.imported} file.` : "Tutto a posto: per ora la cartella inbox è vuota.", "ok"); renderInbox(j.log); }
+  try { const j = await ibPost("check"); const tp = j.order_templates || [], c = tp.find(n => /contab/i.test(n || ""));
+    showMsg("#ibMsg", (j.imported ? `Importati ${j.imported} file.` : "Tutto a posto: per ora la cartella inbox è vuota.") +
+      `<br>Modello per gli ordini: ${c ? `<b>${esc(c)}</b> ✓` : `non trovo un modello «Contabilità»${tp.length ? " (modelli: " + esc(tp.join(", ")) + ")" : ""}`}`, c ? "ok" : "err"); renderInbox(j.log); }
   catch (e) { showMsg("#ibMsg", esc(e.message)); }
   finally { $("#ibSave").disabled = false; }
 };
