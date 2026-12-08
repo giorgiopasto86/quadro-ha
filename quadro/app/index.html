@@ -759,9 +759,11 @@ nav button.on .badge{background:#fff;color:var(--brand)}
         <p class="muted" style="margin-top:0" id="notifDesc">Arrivano nell'angolo dello schermo anche a pagina chiusa, finché il Mac è acceso. Se il Mac è spento all'ora scelta, arrivano appena lo riaccendi.</p>
         <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="nOn"> Riepilogo del mattino (dal lunedì al venerdì): cosa pagare oggi e in settimana, clienti in ritardo</label>
         <div class="grid" style="margin:10px 0 6px;max-width:420px"><label class="f">Ora del riepilogo <input type="time" id="nTime" value="08:30"></label></div>
+        <div id="nDevBox" class="hidden" style="margin:4px 0 14px"><div style="font-weight:600;margin-bottom:6px">Manda le notifiche a</div><div id="nDevs"></div>
+          <p class="muted" style="font-size:13px;margin:6px 0 0">Se non spunti nessun dispositivo arrivano a tutti quelli con l'app Home Assistant.</p></div>
         <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="nSdi"> Avvisami se lo SdI scarta una fattura (controllo ogni mezz'ora)</label>
         <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-          <button class="btn primary" id="nSave">Salva</button>
+          <button class="btn primary" id="nSaveNotif">Salva</button>
           <button class="btn" id="nTest">Manda una notifica di prova adesso</button>
         </div>
       </div>
@@ -817,7 +819,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1261,9 +1263,15 @@ function renderNotif(){
   }
   $("#notifCard").classList.toggle("hidden", !show); if (!show) return;
   $("#nOn").checked = c.notify_on !== false; $("#nSdi").checked = c.notify_sdi !== false; $("#nTime").value = c.notify_time || "08:30";
+  if (S.addon) fetch("api/notify-devices", {cache: "no-store"}).then(r => r.json()).then(j => {
+    const nice = k => k.replace(/^mobile_app_/, "").replace(/_/g, " ").replace(/\b\w/g, m => m.toUpperCase());
+    $("#nDevBox").classList.toggle("hidden", !(j.devices || []).length);
+    $("#nDevs").innerHTML = (j.devices || []).map(k => `<label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);margin:4px 0"><input type="checkbox" class="nDev" value="${esc(k)}" ${(j.selected || []).includes(k) ? "checked" : ""}> 📱 ${esc(nice(k))}</label>`).join("");
+  }).catch(() => {});
 }
-$("#nSave").onclick = async () => {
-  await saveConf({ notify_on: $("#nOn").checked, notify_sdi: $("#nSdi").checked, notify_time: $("#nTime").value || "08:30" });
+$("#nSaveNotif").onclick = async () => {
+  const sel = [...document.querySelectorAll(".nDev:checked")].map(x => x.value);
+  await saveConf(Object.assign({ notify_on: $("#nOn").checked, notify_sdi: $("#nSdi").checked, notify_time: $("#nTime").value || "08:30" }, S.addon ? { notify_targets: sel } : {}));
   toast("Notifiche salvate.");
 };
 $("#nTest").onclick = async () => {

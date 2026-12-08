@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 18
+VERSION = 19
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -289,6 +289,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.mail_get_route(path)
         if path == "/api/update":
             return self.send_json(200, update_check(force="force" in (urlsplit(self.path).query or "")))
+        if path == "/api/notify-devices":
+            try:
+                devs = ha_mobile_devices() if ADDON else []
+                err = None
+            except Exception as e:
+                devs, err = [], str(e)
+            return self.send_json(200, {"devices": devs, "selected": load_conf().get("notify_targets") or [], "error": err})
         if path == "/api/memo":
             return self.send_json(200, {"data": memo_load()})
         if path == "/api/agenda":
@@ -447,6 +454,9 @@ class Handler(BaseHTTPRequestHandler):
                     conf[k] = data[k]
         if "mail_user" in data and data.get("mail_user") != load_conf().get("mail_user"):
             conf.pop("mail_last_uid", None)
+        if "notify_targets" in data:
+            nt = data.get("notify_targets") or []
+            conf["notify_targets"] = [str(x) for x in nt if isinstance(x, str) and re.fullmatch(r"mobile_app_\w{1,80}", x)][:10] if isinstance(nt, list) else []
         if data.get("forget_mail"):
             for k in ("mail_user", "mail_pass", "mail_last_uid", "mail_uidvalidity"):
                 conf.pop(k, None)
@@ -619,11 +629,17 @@ def ha_notify_targets():
     wanted = [x.strip().replace("notify.", "") for x in str(opt.get("notify_service") or "").split(",") if x.strip()]
     if wanted:
         return wanted
+    out = ha_mobile_devices()
+    chosen = [x for x in (load_conf().get("notify_targets") or []) if x in out]
+    return chosen or out
+
+
+def ha_mobile_devices():
     out = []
     for d in ha_call("GET", "/services") or []:
         if d.get("domain") == "notify":
             out += [k for k in (d.get("services") or {}) if k.startswith("mobile_app_")]
-    return out
+    return sorted(out)
 
 
 def notify(title, subtitle, body):

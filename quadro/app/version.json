@@ -1,9 +1,9 @@
 {
- "version": 18,
- "notes": "Home rinnovata: il quadro della giornata con le spie.",
+ "version": 19,
+ "notes": "Scegli su quali dispositivi arrivano le notifiche; corretto il tasto Registra della fattura d'acquisto.",
  "sha256": {
-  "server.py": "fd1c30f0e29bf3ad949ade798329eb4ad0145f28b30232c1eb8dd1339f630e5d",
-  "index.html": "3a21a3bc69ab29a57add91366cb02cf2d9cf63b1af231eee1da1a4da8de25f26",
+  "server.py": "e1666abc59e71e177fdc660dfce9fb51f071777efa57c51f0ca0af7777e66c3d",
+  "index.html": "7f37fa1d1da1cf53715d5ef14feb70a0002dc0b75cec8df74baa9fba9d49029c",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
