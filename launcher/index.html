@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quadro</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Quadro">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/local/quadro/icon.png">
+<link rel="icon" href="/local/quadro/icon.png">
+<link rel="manifest" href="/local/quadro/manifest.json">
+<style>
+  body{margin:0;font:17px/1.45 -apple-system,system-ui,sans-serif;background:#f6f4f3;color:#26221f;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center}
+  img{width:96px;height:96px;border-radius:22px;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+  h1{font-size:24px;margin:16px 0 8px}
+  ol{text-align:left;max-width:320px;margin:16px auto;padding-left:22px}
+  li{margin:6px 0}
+  a{color:#c4161c;font-weight:600}
+  @media (prefers-color-scheme:dark){body{background:#1c1a19;color:#eee}}
+</style>
+</head>
+<body>
+<div id="box">
+  <img src="/local/quadro/icon.png" alt="">
+  <h1>Quadro</h1>
+  <p id="msg">Apro Quadro…</p>
+</div>
+<script>
+  var target = "/quadro-pge/quadro";
+  var app = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  if (app) {
+    location.replace(target);
+  } else {
+    document.getElementById("msg").outerHTML =
+      '<p>Per avere Quadro come app sull’iPhone:</p><ol>' +
+      '<li>tocca <b>Condividi</b> (il quadrato con la freccia)</li>' +
+      '<li>scegli <b>Aggiungi alla schermata Home</b></li>' +
+      '<li>lascia attivo <b>Apri come app web</b> e tocca <b>Aggiungi</b></li></ol>' +
+      '<p><a href="' + target + '">Oppure apri Quadro qui</a></p>';
+  }
+</script>
+</body>
+</html>
