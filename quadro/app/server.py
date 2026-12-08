@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 31
+VERSION = 32
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -841,14 +841,16 @@ def inbox_items(d, vat_id):
         if nome:
             out.append(line(str(nome).upper()))
         tot = voci(sez.get("voci"))
+        count = len(sez.get("voci") or [])
         for g in sotto:
             if g.get("nome"):
                 out.append(line(str(g["nome"]).upper()))
             st = voci(g.get("voci"))
             tot += st
-            if g.get("nome"):
+            count += len(g["voci"])
+            if g.get("nome") and len(g["voci"]) > 1:      # subtotale solo se è un elenco di voci
                 out.append(line(f"Totale {g['nome']}: {money_it(st)}"))
-        if nome:
+        if nome and count > 1:
             out.append(line(f"Totale {nome}: {money_it(tot)}"))
     if not any(i["qty"] for i in out):
         raise ValueError("nel file non ci sono voci")

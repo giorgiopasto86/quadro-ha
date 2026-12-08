@@ -846,7 +846,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 31;
+const APP_VERSION = 32;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1885,13 +1885,13 @@ function quoteItems(d, vatId){
     const sotto = (s.sotto || []).filter(g => (g.voci || []).length);
     if (!(s.voci || []).length && !sotto.length) continue;
     if (s.nome) out.push(line(String(s.nome).toUpperCase()));
-    let tot = voci(s.voci);
+    let tot = voci(s.voci), count = (s.voci || []).length;
     for (const g of sotto) {
       if (g.nome) out.push(line(String(g.nome).toUpperCase()));
-      const st = voci(g.voci); tot += st;
-      if (g.nome) out.push(line(`Totale ${g.nome}: ${money(st)}`));
+      const st = voci(g.voci); tot += st; count += g.voci.length;
+      if (g.nome && g.voci.length > 1) out.push(line(`Totale ${g.nome}: ${money(st)}`));   // subtotale solo se è un elenco
     }
-    if (s.nome) out.push(line(`Totale ${s.nome}: ${money(tot)}`));
+    if (s.nome && count > 1) out.push(line(`Totale ${s.nome}: ${money(tot)}`));
   }
   if (!out.some(i => i.qty)) throw new ApiError("Nel file non trovo le voci.");
   return out;
