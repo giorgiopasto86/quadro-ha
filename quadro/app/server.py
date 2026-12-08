@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 30
+VERSION = 31
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -133,8 +133,8 @@ def check_session(val):
 
 
 def public_conf(conf):
-    out = {k: v for k, v in conf.items() if k not in ("token", "secret", "password", "mail_pass", "mail_last_uid", "mail_uidvalidity", "inbox_token", "inbox_log")}
-    out["inbox_has_token"] = bool(conf.get("inbox_token"))
+    out = {k: v for k, v in conf.items() if k not in ("token", "secret", "password", "mail_pass", "mail_last_uid", "mail_uidvalidity", "inbox_log", "dbx_secret", "dbx_refresh")}
+    out["dbx_linked"] = bool(conf.get("dbx_refresh"))
     out["mail_has_pass"] = bool(conf.get("mail_pass"))
     tok = conf.get("token") or ""
     out["has_token"] = bool(tok)
@@ -386,17 +386,34 @@ class Handler(BaseHTTPRequestHandler):
                     json.dump(out, f)
                 os.replace(fp + ".tmp", fp)
             return self.send_json(200, {"ok": True})
+        if path == "/api/inbox/link":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+            except ValueError:
+                return self.send_json(400, {"error": "JSON non valido"})
+            key, sec = str(data.get("key") or "").strip(), str(data.get("secret") or "").strip()
+            if not re.fullmatch(r"[a-z0-9]{8,40}", key) or not re.fullmatch(r"[a-z0-9]{8,40}", sec):
+                return self.send_json(400, {"error": "Controlla App key e App secret: li trovi nella pagina Settings della tua app Dropbox."})
+            conf = load_conf()
+            conf["dbx_key"], conf["dbx_secret"] = key, sec
+            conf.pop("dbx_refresh", None)
+            save_conf(conf)
+            return self.send_json(200, {"url": f"https://www.dropbox.com/oauth2/authorize?client_id={key}&response_type=code&token_access_type=offline"})
+        if path == "/api/inbox/code":
+            try:
+                code = str(json.loads(self.read_body() or b"{}").get("code") or "").strip()
+                dbx_link(code)
+            except Exception as e:
+                return self.send_json(400, {"error": f"Dropbox non ha accettato il codice: {e}. Rifai «Apri Dropbox» e incolla il codice nuovo."})
+            return self.send_json(200, public_conf(load_conf()))
         if path == "/api/inbox/check":
             conf = load_conf()
             if not inbox_ready(conf):
-                return self.send_json(400, {"error": "Inserisci repository e token della casella, e collega Fatture in Cloud."})
+                return self.send_json(400, {"error": "Collega prima Dropbox e Fatture in Cloud."})
             try:
                 n = inbox_tick(conf)
-            except urllib.error.HTTPError as e:
-                msg = {401: "token GitHub non valido o scaduto", 403: "il token non ha il permesso Contents (lettura e scrittura) su questo repository", 404: "repository non trovato: controlla il nome e che il token lo veda"}.get(e.code, f"errore GitHub {e.code}")
-                return self.send_json(400, {"error": "Casella: " + msg + "."})
             except Exception as e:
-                return self.send_json(502, {"error": f"Casella: {e}"})
+                return self.send_json(502, {"error": f"Dropbox: {e}"})
             return self.send_json(200, {"imported": n, "log": load_conf().get("inbox_log") or []})
         if path in ("/api/dico", "/api/dico/delete"):
             try:
@@ -460,9 +477,9 @@ class Handler(BaseHTTPRequestHandler):
                   "notify_on", "notify_time", "notify_sdi", "vat_sub", "vat_fin", "vat_v",
                   "mail_user", "mail_pass", "mail_name", "mail_imap_host", "mail_imap_port",
                   "mail_smtp_host", "mail_smtp_port", "mail_notify", "mail_sign",
-                  "inbox_repo", "inbox_token", "inbox_on"):
+                  "inbox_on"):
             if k in data:
-                if k in ("token", "mail_pass", "inbox_token"):
+                if k in ("token", "mail_pass"):
                     v = (data[k] or "").strip()
                     if v:
                         conf[k] = v
@@ -479,7 +496,8 @@ class Handler(BaseHTTPRequestHandler):
         if data.get("forget_token"):
             conf.pop("token", None)
         if data.get("forget_inbox"):
-            conf.pop("inbox_token", None)
+            for k in ("dbx_key", "dbx_secret", "dbx_refresh"):
+                conf.pop(k, None)
         if "new_password" in data and not self.is_loopback():
             return self.send_json(403, {"error": "La password si cambia solo dal Mac."})
         if "new_password" in data and not os.environ.get("APP_PASSWORD"):
@@ -700,26 +718,74 @@ def fic_list(conf, path, params):
     return out
 
 
-# ---- casella da Claude: file di preventivi/ordini in un repository GitHub PRIVATO -------------
+# ---- casella da Claude: cartella app su Dropbox (Apps/<nome app>/inbox) ---------------------
 # Claude mette i file .json in inbox/; Quadro li legge, crea il documento su Fatture in Cloud,
-# manda la notifica e cancella il file (se c'è un errore lo sposta in errori/).
+# manda la notifica e sposta il file in fatti/ (se c'è un errore in errori/).
+DBX_TOKEN = {"v": "", "exp": 0.0}
+
+
 def inbox_ready(conf):
-    return bool(conf.get("inbox_repo") and conf.get("inbox_token") and conf.get("token") and conf.get("company_id")
-                and re.fullmatch(r"[\w.-]+/[\w.-]+", conf["inbox_repo"]))
+    return bool(conf.get("dbx_refresh") and conf.get("dbx_key") and conf.get("dbx_secret") and conf.get("token") and conf.get("company_id"))
 
 
-def gh_api(conf, method, path, data=None):
-    from urllib.parse import quote as _q
-    url = f"https://api.github.com/repos/{conf['inbox_repo']}/contents/" + _q(path)
-    body = json.dumps(data).encode() if data is not None else None
-    req = urllib.request.Request(url, data=body, method=method, headers={
-        "User-Agent": "Quadro", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
-        "Authorization": "Bearer " + conf["inbox_token"]})
-    if body is not None:
-        req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as r:
-        raw = r.read()
-    return json.loads(raw) if raw else {}
+def dbx_oauth(params):
+    from urllib.parse import urlencode
+    req = urllib.request.Request("https://api.dropboxapi.com/oauth2/token", data=urlencode(params).encode(), method="POST",
+                                 headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Quadro"})
+    try:
+        with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read())
+            raise RuntimeError(j.get("error_description") or j.get("error") or f"errore {e.code}")
+        except ValueError:
+            raise RuntimeError(f"errore {e.code}")
+
+
+def dbx_link(code):
+    conf = load_conf()
+    if not code or not conf.get("dbx_key"):
+        raise RuntimeError("manca il codice")
+    j = dbx_oauth({"code": code, "grant_type": "authorization_code", "client_id": conf["dbx_key"], "client_secret": conf["dbx_secret"]})
+    if not j.get("refresh_token"):
+        raise RuntimeError("Dropbox non ha dato l'accesso permanente")
+    conf = load_conf()
+    conf["dbx_refresh"] = j["refresh_token"]
+    save_conf(conf)
+    DBX_TOKEN["v"], DBX_TOKEN["exp"] = j.get("access_token", ""), time.time() + int(j.get("expires_in") or 0) - 120
+
+
+def dbx_token(conf):
+    if DBX_TOKEN["v"] and time.time() < DBX_TOKEN["exp"]:
+        return DBX_TOKEN["v"]
+    j = dbx_oauth({"grant_type": "refresh_token", "refresh_token": conf["dbx_refresh"], "client_id": conf["dbx_key"], "client_secret": conf["dbx_secret"]})
+    DBX_TOKEN["v"], DBX_TOKEN["exp"] = j["access_token"], time.time() + int(j.get("expires_in") or 3600) - 120
+    return DBX_TOKEN["v"]
+
+
+def dbx_call(conf, endpoint, args, download=False):
+    host = "content" if download else "api"
+    hdr = {"Authorization": "Bearer " + dbx_token(conf), "User-Agent": "Quadro"}
+    if download:
+        hdr["Dropbox-API-Arg"] = json.dumps(args, ensure_ascii=True)
+        hdr["Content-Type"] = "application/octet-stream"
+        body = None
+    else:
+        hdr["Content-Type"] = "application/json"
+        body = json.dumps(args).encode()
+    req = urllib.request.Request(f"https://{host}.dropboxapi.com/2/{endpoint}", data=body if body is not None else b"", method="POST", headers=hdr)
+    try:
+        with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        txt = e.read().decode("utf-8", "replace")[:300]
+        if e.code == 401:
+            DBX_TOKEN["v"] = ""
+        ex = RuntimeError(f"{endpoint} {e.code}: {txt}")
+        ex.code, ex.body = e.code, txt
+        raise ex
+    return raw if download else (json.loads(raw) if raw else {})
 
 
 def fic_send(conf, method, path, data):
@@ -878,22 +944,28 @@ def inbox_log_add(entry):
 
 def inbox_tick(conf):
     try:
-        files = gh_api(conf, "GET", "inbox")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            gh_api(conf, "GET", "")      # se manca anche il repository, qui esce l'errore vero
+        res = dbx_call(conf, "files/list_folder", {"path": "/inbox"})
+    except RuntimeError as e:
+        if getattr(e, "code", 0) == 409 and "not_found" in getattr(e, "body", ""):
+            dbx_call(conf, "files/create_folder_v2", {"path": "/inbox", "autorename": False})
             return 0
         raise
+    entries = list(res.get("entries") or [])
+    while res.get("has_more"):
+        res = dbx_call(conf, "files/list_folder/continue", {"cursor": res["cursor"]})
+        entries += res.get("entries") or []
     n = 0
-    for f in sorted(files if isinstance(files, list) else [], key=lambda x: x.get("name", "")):
-        if f.get("type") != "file" or not f.get("name", "").endswith(".json"):
+    for f in sorted(entries, key=lambda x: x.get("name", "")):
+        if f.get(".tag") != "file" or not f.get("name", "").lower().endswith(".json"):
             continue
-        meta = gh_api(conf, "GET", f["path"])
-        raw = base64.b64decode(meta.get("content") or "")
         when = datetime.now().isoformat(timespec="seconds")
         try:
+            raw = dbx_call(conf, "files/download", {"path": f["path_lower"]}, download=True)
             r = inbox_import(conf, json.loads(raw.decode("utf-8")))
-            gh_api(conf, "DELETE", f["path"], {"message": f"Importato {f['name']}", "sha": meta["sha"]})
+            try:
+                dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/fatti/{f['name']}", "autorename": True})
+            except Exception:
+                dbx_call(conf, "files/delete_v2", {"path": f["path_lower"]})
             label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
             notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""))
             inbox_log_add({"when": when, "file": f["name"], "ok": True, **r})
@@ -901,11 +973,7 @@ def inbox_tick(conf):
         except Exception as e:
             err = str(e)[:300]
             try:
-                gh_api(conf, "PUT", "errori/" + f["name"], {"message": f"Errore su {f['name']}: {err}"[:200], "content": base64.b64encode(raw).decode()})
-            except Exception:
-                pass
-            try:
-                gh_api(conf, "DELETE", f["path"], {"message": f"Spostato in errori: {f['name']}", "sha": meta["sha"]})
+                dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/errori/{f['name']}", "autorename": True})
             except Exception:
                 pass
             notify("Quadro", "File da Claude non importato", f"{f['name']}: {err}")
