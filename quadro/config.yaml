@@ -1,6 +1,6 @@
 name: Quadro
 description: Gestionale PGE Impianti Elettrici collegato a Fatture in Cloud
-version: "1.1.0"
+version: "1.2.0"
 slug: quadro
 url: https://www.pgeimpianti.it
 arch:
@@ -14,6 +14,7 @@ panel_title: Quadro
 homeassistant_api: true
 startup: application
 boot: auto
+watchdog: tcp://[HOST]:[PORT:8765]
 options:
   notify_service: ""
 schema:

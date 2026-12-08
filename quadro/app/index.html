@@ -887,6 +887,17 @@ body:not(.in-ha) .haonly{display:none!important}
         </div>
       </div>
     </div>
+    <div class="card hidden" id="statoCard">
+      <h2>Stato di Quadro</h2>
+      <div class="body">
+        <div id="statoBody" class="muted">Controllo in corso…</div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn" id="statoRefresh">Aggiorna</button>
+          <button class="btn" id="statoRestore">Recupera da una copia</button>
+          <button class="btn danger hidden" id="statoRollback">Torna alla versione precedente</button>
+        </div>
+      </div>
+    </div>
     <div class="card">
       <h2>Collegamento a Fatture in Cloud</h2>
       <div class="body">
@@ -1042,9 +1053,18 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
+(function(){
+  let sent = 0;
+  const report = (msg, where) => {
+    if (sent++ > 5) return;
+    try { fetch("api/client-error", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({msg: String(msg || "").slice(0, 300), where: String(where || "").slice(0, 120)})}); } catch (e) {}
+  };
+  window.addEventListener("error", e => report(e.message, (e.filename || "").split("/").pop() + ":" + (e.lineno || "")));
+  window.addEventListener("unhandledrejection", e => { const r = e.reason; if (r && r.constructor && r.constructor.name === "ApiError") return; report(r && (r.message || r), "promise"); });
+})();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const EUR = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
 const eur = n => EUR.format(Number(n) || 0);
@@ -1564,8 +1584,48 @@ $("#updGo").onclick = async () => {
     $("#updState").textContent = "Aggiornato: chiudi e riapri Quadro.";
   } catch (e) { $("#updState").textContent = "Errore: " + e.message; $("#updGo").disabled = false; }
 };
+const ST = { last: null };
+const fmtWhen = s => s ? new Date(s).toLocaleString("it-IT", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) : "–";
+async function renderStato(){
+  if (!S.addon) return;
+  $("#statoCard").classList.remove("hidden");
+  try {
+    const st = await (await fetch("api/stato", {cache: "no-store"})).json(); ST.last = st;
+    const bad = st.dati.filter(d => d.stato === "rovinato");
+    const rows = st.dati.map(d => `<tr><td>${esc(d.nome)}</td><td>${d.stato === "ok" ? "✅" : d.stato === "vuoto" ? "–" : "⚠️ rovinato"}</td><td class="muted">${d.n != null ? d.n : d.modificato ? fmtWhen(d.modificato) : ""}</td></tr>`).join("");
+    const errs = st.errori.length ? `<details style="margin-top:10px"><summary>${st.errori.length} avvis${st.errori.length === 1 ? "o" : "i"} recenti</summary><div style="font-size:13px;margin-top:6px">${st.errori.map(e => `<div>${esc(e)}</div>`).join("")}</div></details>` : `<p style="margin:10px 0 0">Nessun errore recente.</p>`;
+    $("#statoBody").innerHTML = `<p style="margin:0 0 8px">${st.controlli_ok ? "🟢" : "🔴"} Versione <b>${st.version}</b>, accesa dal ${fmtWhen(st.started)}. ${st.controlli_ok ? "Controlli automatici (posta, casella, avvisi) attivi." : "<b>I controlli automatici sono fermi</b>: riavvia Quadro."}</p>
+      ${bad.length ? `<div class="msg err">Un file era rovinato: Quadro ha usato la copia di riserva.</div>` : ""}
+      <table style="width:100%;font-size:14px"><tbody>${rows}</tbody></table>
+      <p class="muted" style="margin:10px 0 0">Copie giornaliere dei dati: ${st.copie.length} (ultime 30 giornate)${st.spazio_libero_mb != null ? ` · spazio libero ${(st.spazio_libero_mb/1024).toFixed(1)} GB` : ""}.</p>${errs}`;
+    $("#statoRollback").classList.toggle("hidden", !st.versione_precedente);
+    if (st.versione_precedente) $("#statoRollback").textContent = `Torna alla versione ${st.versione_precedente}`;
+  } catch (e) { $("#statoBody").textContent = "Non riesco a leggere lo stato."; }
+}
+$("#statoRefresh").onclick = renderStato;
+$("#statoRollback").onclick = async () => {
+  const v = ST.last && ST.last.versione_precedente;
+  if (!await confirmBox("Tornare indietro?", `<p>Quadro torna alla versione ${v}. I tuoi dati non cambiano. Usalo solo se l'ultima versione dà problemi.</p>`)) return;
+  const r = await (await fetch("api/update/rollback", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})).json();
+  if (!r.ok) return toast(r.error || "Non riuscito", true);
+  toast("Riavvio Quadro…");
+  for (let i = 0; i < 40; i++) { await new Promise(ok => setTimeout(ok, 1500)); try { const ss = await (await fetch("api/session", {cache: "no-store"})).json(); if (ss.v === r.version) { location.reload(); return; } } catch (e) {} }
+};
+$("#statoRestore").onclick = async () => {
+  const st = ST.last || await (await fetch("api/stato", {cache: "no-store"})).json();
+  if (!st.copie.length) return toast("Non ci sono ancora copie.", true);
+  const close = sheet("Recupera da una copia", `<p class="muted" style="margin-top:0">Rimette l'elenco com'era quel giorno. Prima Quadro salva una copia di com'è adesso, così puoi sempre tornare indietro.</p>
+    <div class="grid"><label class="f">Cosa <select id="rsCosa"><option value="promemoria">Promemoria</option><option value="agenda">Agenda</option><option value="cantieri">Cantieri</option></select></label>
+    <label class="f">Com'era il <select id="rsGiorno">${st.copie.map(c => `<option value="${esc(c)}">${esc(c.length === 10 ? new Date(c + "T12:00").toLocaleDateString("it-IT", {weekday: "short", day: "2-digit", month: "2-digit"}) : "prima del ripristino delle " + c.slice(-6, -4) + ":" + c.slice(-4, -2) + " del " + c.slice(8, 10) + "/" + c.slice(5, 7))}</option>`).join("")}</select></label></div>`,
+    [{label: "Annulla"}, {label: "Recupera", cls: "primary", fn: async () => {
+      const r = await fetch("api/storico/ripristina", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({giorno: $("#rsGiorno").value, cosa: $("#rsCosa").value})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { toast(j.error || "Non riuscito", true); return true; }
+      toast(`Recuperato: ${j.n} voci.`); M.items = null; A.items = null; renderStato();
+    }}]);
+};
 async function renderSettings(){
-  renderUpdate(false);
+  renderUpdate(false); renderStato();
   renderLan(); renderNotif(); renderMailSettings(); renderInbox();
   if (S.conf.company_id) { loadRef().then(renderVatSettings).catch(() => {}); }
   $("#tokState").innerHTML = S.conf.has_token ? `Token salvato (${esc(S.conf.token_hint)}). Per cambiarlo incollane uno nuovo.` : `Nessun token salvato: segui i passi qui sotto.`;
@@ -2885,12 +2945,12 @@ const A = { items: null, month: todayIso().slice(0,7), sel: todayIso() };
 async function agLoad(){
   const r = await fetch("api/agenda", {cache: "no-store"});
   if (r.status === 401) { showLogin(); throw new ApiError("login"); }
-  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); A.items = j.data || []; agBadge();
+  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); A.items = j.data || []; A.base = A.items.map(x => x.id); agBadge();
 }
 async function agSave(){
-  const r = await fetch("api/agenda", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: A.items})});
+  const r = await fetch("api/agenda", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: A.items, base_ids: A.base || []})});
   const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.error || "Non salvato", true); return false; }
-  A.items = j.data; agBadge(); if (S.tab === "home") setTimeout(renderToday, 50); return true;
+  A.items = j.data; A.base = A.items.map(x => x.id); agBadge(); if (S.tab === "home") setTimeout(renderToday, 50); return true;
 }
 function agBadge(){
   const n = (A.items || []).filter(x => x.date === todayIso()).length;
@@ -2969,12 +3029,12 @@ const M = { items: null, grp: "cantiere", cat: "", showDone: false };
 async function memoLoad(){
   const r = await fetch("api/memo", {cache: "no-store"});
   if (r.status === 401) { showLogin(); throw new ApiError("login"); }
-  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); M.items = j.data || []; memoBadge();
+  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); M.items = j.data || []; M.base = M.items.map(x => x.id); memoBadge();
 }
 async function memoSave(){
-  const r = await fetch("api/memo", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: M.items})});
+  const r = await fetch("api/memo", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: M.items, base_ids: M.base || []})});
   const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.error || "Non salvato", true); return; }
-  M.items = j.data; memoBadge(); if (S.tab === "home") setTimeout(renderToday, 50);
+  M.items = j.data; M.base = M.items.map(x => x.id); memoBadge(); if (S.tab === "home") setTimeout(renderToday, 50);
 }
 function memoBadge(){
   const n = (M.items || []).filter(x => !x.done).length;

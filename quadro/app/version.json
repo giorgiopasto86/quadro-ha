@@ -1,9 +1,9 @@
 {
- "version": 53,
- "notes": "Tasto Casa: cerca la plancia Casa Pastorelli",
+ "version": 54,
+ "notes": "Stabilit\u00e0: dati pi\u00f9 sicuri, copie giornaliere, prova degli aggiornamenti, stato di Quadro",
  "sha256": {
-  "server.py": "fb3973c85ffdd45b893971dbd35d71f031df4af88e65b9a460a62735161d950b",
-  "index.html": "aa015c33ef8ca208f9ca00b999754fb4687b5e392c26f2493df4cc6c8092d6e9",
+  "server.py": "473e367b12a2f163001cdc2a054985291023330c3d6c4697d11d11ac2192e95d",
+  "index.html": "e749c44f4755e64ffb8e46a6633fd80e98f3157b75a67ce4434f3c60e9dbaa02",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 53
+VERSION = 54
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -65,14 +65,99 @@ def ssl_context():
 
 SSL_CTX = ssl_context()
 LOCK = threading.Lock()
+CONF_LOCK = threading.RLock()
+STATE = {"started": time.time(), "beat": 0.0, "errors": [], "snap": ""}
+
+
+def log_err(area, msg):
+    """Errore registrato: va nel registro dell'add-on e in Impostazioni > Stato di Quadro."""
+    line = f"{datetime.now().strftime('%d/%m %H:%M')} [{area}] {str(msg)[:300]}"
+    sys.stderr.write("  " + line + "\n")
+    STATE["errors"] = (STATE["errors"] + [line])[-60:]
+
+
+def _fsync_dir(d):
+    try:
+        fd = os.open(d, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def _parse_ok(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            json.load(f)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def write_json(path, obj, private=False, indent=None):
+    """Scrittura sicura: file temporaneo + fsync + sostituzione, più una copia di riserva in .bak."""
+    raw = json.dumps(obj, ensure_ascii=False, indent=indent).encode("utf-8")
+    d = os.path.dirname(path)
+    os.makedirs(d, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+    if private:
+        os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    _fsync_dir(d)
+    try:  # copia di riserva sempre uguale all'ultima versione buona
+        btmp = path + ".bak.tmp"
+        with open(btmp, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        if private:
+            os.chmod(btmp, 0o600)
+        os.replace(btmp, path + ".bak")
+    except OSError:
+        pass
+
+
+def read_json(path, default, kind=None):
+    """Lettura sicura: se il file è rovinato usa la copia .bak e mette da parte quello rovinato."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if kind is None or isinstance(data, kind):
+            return data
+        raise ValueError("formato inatteso")
+    except FileNotFoundError:
+        bad = False
+    except (OSError, ValueError) as e:
+        bad = True
+        log_err("dati", f"{os.path.basename(path)} illeggibile ({e}): uso la copia di riserva")
+        try:
+            os.replace(path, path + ".rovinato-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+        except OSError:
+            pass
+    try:
+        with open(path + ".bak", encoding="utf-8") as f:
+            data = json.load(f)
+        if kind is None or isinstance(data, kind):
+            if bad or not os.path.exists(path):
+                try:
+                    import shutil
+                    shutil.copy2(path + ".bak", path)
+                except OSError:
+                    pass
+            return data
+    except (OSError, ValueError):
+        pass
+    return default
 
 
 def load_conf():
-    try:
-        with open(CONF_FILE, encoding="utf-8") as f:
-            conf = json.load(f)
-    except Exception:
-        conf = {}
+    conf = read_json(CONF_FILE, {}, dict)
     # le variabili d'ambiente hanno la precedenza
     if os.environ.get("FIC_TOKEN"):
         conf["token"] = os.environ["FIC_TOKEN"].strip()
@@ -90,13 +175,17 @@ def save_conf(conf):
     conf = {k: v for k, v in conf.items() if k != "token_from_env"}
     if os.environ.get("FIC_TOKEN"):
         conf.pop("token", None)
-    with LOCK:
-        os.makedirs(CONF_DIR, exist_ok=True)
-        tmp = CONF_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(conf, f, indent=2)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, CONF_FILE)
+    with CONF_LOCK:
+        write_json(CONF_FILE, conf, private=True, indent=2)
+
+
+def conf_set(**kv):
+    """Cambia solo alcune voci leggendo la configurazione più recente (niente sovrascritture a vuoto)."""
+    with CONF_LOCK:
+        conf = load_conf()
+        conf.update(kv)
+        save_conf(conf)
+        return conf
 
 
 def password():
@@ -107,10 +196,10 @@ def secret_key():
     k = os.environ.get("SECRET_KEY")
     if k:
         return k.encode()
-    conf = load_conf()
-    if not conf.get("secret"):
-        conf["secret"] = secrets.token_hex(32)
-        save_conf(conf)
+    with CONF_LOCK:
+        conf = load_conf()
+        if not conf.get("secret"):
+            conf = conf_set(secret=secrets.token_hex(32))
     return conf["secret"].encode()
 
 
@@ -164,6 +253,7 @@ FAILS = {}
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "PGE/2.0"
+    timeout = 300
 
     def log_message(self, fmt, *args):
         sys.stderr.write("  " + (fmt % args) + "\n")
@@ -258,7 +348,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET")
         self.send_header("Access-Control-Allow-Private-Network", "true")
 
+    def _safe(self, fn):
+        try:
+            return fn()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:
+            log_err("server", f"{self.command} {urlsplit(self.path).path}: {type(e).__name__}: {e}")
+            try:
+                self.send_json(500, {"error": f"Errore interno di Quadro: {e}"})
+            except Exception:
+                pass
+
     def do_GET(self):
+        return self._safe(self._do_GET)
+
+    def do_POST(self):
+        return self._safe(self._do_POST)
+
+    def do_PUT(self):
+        return self._safe(lambda: self.mutate("PUT"))
+
+    def do_DELETE(self):
+        return self._safe(lambda: self.mutate("DELETE"))
+
+    def _do_GET(self):
         if urlsplit(self.path).path == "/xfer.b64" and self.is_loopback():
             # passaggio temporaneo di un pacchetto verso Home Assistant (solo dal Mac stesso)
             fp = os.path.join(APP_DIR, "xfer.b64")
@@ -297,6 +411,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 devs, err = [], str(e)
             return self.send_json(200, {"devices": devs, "selected": load_conf().get("notify_targets") or [], "error": err})
+        if path == "/api/stato":
+            return self.send_json(200, quadro_status())
         if path == "/api/memo":
             return self.send_json(200, {"data": memo_load()})
         if path == "/api/agenda":
@@ -324,11 +440,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/inbox":
             return self.send_json(200, {"log": load_conf().get("inbox_log") or []})
         if path == "/api/dico-firma":
-            try:
-                with open(os.path.join(CONF_DIR, "dico_firma.json"), encoding="utf-8") as f:
-                    return self.send_json(200, json.load(f))
-            except OSError:
-                return self.send_json(200, {})
+            return self.send_json(200, read_json(os.path.join(CONF_DIR, "dico_firma.json"), {}, dict))
         if path.startswith("/api/dico/"):
             try:
                 with open(dico_path(path.rsplit("/", 1)[1]), encoding="utf-8") as f:
@@ -337,7 +449,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"error": "DiCo non trovata"})
         self.send_json(404, {"error": "non trovato"})
 
-    def do_POST(self):
+    def _do_POST(self):
         if not self.host_ok() or not self.origin_ok():
             return self.send_json(403, {"error": "origine non consentita"})
         path = urlsplit(self.path).path
@@ -352,15 +464,37 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/agenda":
             try:
                 data = json.loads(self.read_body() or b"{}")
-                return self.send_json(200, {"data": agenda_save(data.get("items"))})
+                return self.send_json(200, {"data": agenda_save(data.get("items"), data.get("base_ids"))})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e) or "dati non validi"})
         if path == "/api/memo":
             try:
                 data = json.loads(self.read_body() or b"{}")
-                return self.send_json(200, {"data": memo_save(data.get("items"))})
+                return self.send_json(200, {"data": memo_save(data.get("items"), data.get("base_ids"))})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e) or "dati non validi"})
+        if path == "/api/client-error":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                log_err("pagina", f"{str(data.get('msg') or '')[:200]} @ {str(data.get('where') or '')[:80]}")
+            except Exception:
+                pass
+            return self.send_json(200, {"ok": True})
+        if path == "/api/storico/ripristina":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                n = snapshot_restore(str(data.get("giorno") or ""), str(data.get("cosa") or ""))
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+            return self.send_json(200, {"ok": True, "n": n})
+        if path == "/api/update/rollback":
+            try:
+                v = update_rollback()
+            except Exception as e:
+                return self.send_json(200, {"ok": False, "error": str(e)})
+            self.send_json(200, {"ok": True, "version": v})
+            threading.Timer(1.0, update_restart).start()
+            return
         if path == "/api/update":
             try:
                 v = update_apply()
@@ -398,11 +532,7 @@ class Handler(BaseHTTPRequestHandler):
                 if v:
                     out[k] = v
             with LOCK:
-                os.makedirs(CONF_DIR, exist_ok=True)
-                fp = os.path.join(CONF_DIR, "dico_firma.json")
-                with open(fp + ".tmp", "w", encoding="utf-8") as f:
-                    json.dump(out, f)
-                os.replace(fp + ".tmp", fp)
+                write_json(os.path.join(CONF_DIR, "dico_firma.json"), out)
             return self.send_json(200, {"ok": True})
         if path in ("/api/cantieri", "/api/cantieri/delete", "/api/cantieri/foto", "/api/cantieri/foto/delete"):
             try:
@@ -425,10 +555,11 @@ class Handler(BaseHTTPRequestHandler):
             key, sec = str(data.get("key") or "").strip(), str(data.get("secret") or "").strip()
             if not re.fullmatch(r"[a-z0-9]{8,40}", key) or not re.fullmatch(r"[a-z0-9]{8,40}", sec):
                 return self.send_json(400, {"error": "Controlla App key e App secret: li trovi nella pagina Settings della tua app Dropbox."})
-            conf = load_conf()
-            conf["dbx_key"], conf["dbx_secret"] = key, sec
-            conf.pop("dbx_refresh", None)
-            save_conf(conf)
+            with CONF_LOCK:
+                conf = load_conf()
+                conf["dbx_key"], conf["dbx_secret"] = key, sec
+                conf.pop("dbx_refresh", None)
+                save_conf(conf)
             return self.send_json(200, {"url": f"https://www.dropbox.com/oauth2/authorize?client_id={key}&response_type=code&token_access_type=offline"})
         if path == "/api/inbox/code":
             try:
@@ -462,12 +593,6 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.send_json(400, {"error": str(e)})
         self.send_json(404, {"error": "non trovato"})
-
-    def do_PUT(self):
-        return self.mutate("PUT")
-
-    def do_DELETE(self):
-        return self.mutate("DELETE")
 
     def mutate(self, method):
         if not self.host_ok() or not self.origin_ok():
@@ -503,6 +628,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(200, {"ok": True}, cookie=cookie)
 
     def set_config(self):
+        with CONF_LOCK:
+            return self._set_config()
+
+    def _set_config(self):
         try:
             data = json.loads(self.read_body() or b"{}")
         except ValueError:
@@ -906,9 +1035,7 @@ def dbx_link(code):
     j = dbx_oauth({"code": code, "grant_type": "authorization_code", "client_id": conf["dbx_key"], "client_secret": conf["dbx_secret"]})
     if not j.get("refresh_token"):
         raise RuntimeError("Dropbox non ha dato l'accesso permanente")
-    conf = load_conf()
-    conf["dbx_refresh"] = j["refresh_token"]
-    save_conf(conf)
+    conf_set(dbx_refresh=j["refresh_token"])
     DBX_TOKEN["v"], DBX_TOKEN["exp"] = j.get("access_token", ""), time.time() + int(j.get("expires_in") or 0) - 120
 
 
@@ -1092,11 +1219,7 @@ def dico_firma_save(data):
     if not out:
         raise ValueError("nessuna immagine")
     with LOCK:
-        os.makedirs(CONF_DIR, exist_ok=True)
-        fp = os.path.join(CONF_DIR, "dico_firma.json")
-        with open(fp + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(out, f)
-        os.replace(fp + ".tmp", fp)
+        write_json(os.path.join(CONF_DIR, "dico_firma.json"), out)
 
 
 def inbox_import(conf, d):
@@ -1158,9 +1281,9 @@ def inbox_import(conf, d):
 
 
 def inbox_log_add(entry):
-    conf = load_conf()
-    conf["inbox_log"] = ([entry] + list(conf.get("inbox_log") or []))[:30]
-    save_conf(conf)
+    with CONF_LOCK:
+        conf = load_conf()
+        conf_set(inbox_log=([entry] + list(conf.get("inbox_log") or []))[:30])
 
 
 def dbx_upload(conf, path, raw):
@@ -1860,11 +1983,7 @@ def dico_save(d):
     if len(raw) > 400_000:
         raise ValueError("troppo grande")
     with LOCK:
-        os.makedirs(DICO_DIR, exist_ok=True)
-        tmp = dico_path(did) + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(raw)
-        os.replace(tmp, dico_path(did))
+        write_json(dico_path(did), d)
     return d
 
 
@@ -1881,19 +2000,11 @@ _ID = re.compile(r"[a-z0-9]{6,40}")
 
 
 def cant_load():
-    try:
-        with open(CANT_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except (OSError, ValueError):
-        return []
+    return read_json(CANT_FILE, [], list)
 
 
 def cant_write(items):
-    os.makedirs(CONF_DIR, exist_ok=True)
-    with open(CANT_FILE + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(items, f, ensure_ascii=False)
-    os.replace(CANT_FILE + ".tmp", CANT_FILE)
+    write_json(CANT_FILE, items)
 
 
 def _clean_list(v, keys, limit=500):
@@ -1989,15 +2100,21 @@ MEMO_CATS = ("", "contabilita", "fatture", "preventivi", "dico", "altro")
 
 
 def memo_load():
-    try:
-        with open(MEMO_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except (OSError, ValueError):
-        return []
+    return read_json(MEMO_FILE, [], list)
 
 
-def memo_save(items):
+def merge_list(current, items, base_ids):
+    """Unisce le modifiche di un dispositivo con quelle fatte nel frattempo da un altro.
+    base_ids = voci che il dispositivo aveva quando ha caricato l'elenco (None = vecchia app: vince l'elenco mandato)."""
+    if not isinstance(base_ids, list):
+        return items
+    base = {str(x) for x in base_ids}
+    sent = {str(it.get("id")) for it in items if isinstance(it, dict) and it.get("id")}
+    extra = [x for x in current if str(x.get("id")) not in sent and str(x.get("id")) not in base]
+    return list(items) + extra
+
+
+def memo_save(items, base_ids=None):
     if not isinstance(items, list) or len(items) > 3000:
         raise ValueError("elenco non valido")
     out = []
@@ -2020,11 +2137,8 @@ def memo_save(items):
                     "created": str(it.get("created") or datetime.now().isoformat(timespec="seconds"))[:19],
                     "done_at": str(it.get("done_at") or "")[:19]})
     with LOCK:
-        os.makedirs(CONF_DIR, exist_ok=True)
-        tmp = MEMO_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False)
-        os.replace(tmp, MEMO_FILE)
+        out = merge_list(memo_load(), out, base_ids)
+        write_json(MEMO_FILE, out)
     return out
 
 
@@ -2034,23 +2148,14 @@ AGENDA_LOCK = threading.Lock()
 
 
 def agenda_load():
-    try:
-        with open(AGENDA_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except (OSError, ValueError):
-        return []
+    return read_json(AGENDA_FILE, [], list)
 
 
 def agenda_write(items):
-    os.makedirs(CONF_DIR, exist_ok=True)
-    tmp = AGENDA_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(items, f, ensure_ascii=False)
-    os.replace(tmp, AGENDA_FILE)
+    write_json(AGENDA_FILE, items)
 
 
-def agenda_save(items):
+def agenda_save(items, base_ids=None):
     if not isinstance(items, list) or len(items) > 5000:
         raise ValueError("elenco non valido")
     with AGENDA_LOCK:
@@ -2079,6 +2184,7 @@ def agenda_save(items):
                         "note": str(it.get("note") or "").strip()[:1000],
                         "avviso": avv if avv in (0, 15, 30, 60, 120, 1440) else 0,
                         "notified": prev.get("notified", "")})
+        out = merge_list(list(old.values()), out, base_ids)
         agenda_write(out)
     return out
 
@@ -2113,9 +2219,7 @@ def agenda_tick(conf):
         if todays:
             body = "; ".join((f"{x['time']} " if x.get("time") else "") + x["text"] for x in todays[:6])
             notify("Quadro", f"Oggi {len(todays)} appuntament{'o' if len(todays) == 1 else 'i'}", body)
-        conf = load_conf()
-        conf["last_agenda_day"] = today
-        save_conf(conf)
+        conf_set(last_agenda_day=today)
 
 
 def notifier_loop():
@@ -2123,6 +2227,11 @@ def notifier_loop():
     last_sdi = 0.0
     last_mail = 0.0
     while True:
+        STATE["beat"] = time.time()
+        try:
+            snapshot_daily()
+        except Exception as e:
+            log_err("copie", e)
         try:
             conf = load_conf()
             if mail_ready(conf) and conf.get("mail_notify", True) and time.time() - last_mail > 120:
@@ -2132,23 +2241,21 @@ def notifier_loop():
                     for m in msgs:
                         notify(*m)
                     if top != conf.get("mail_last_uid") or uidv != conf.get("mail_uidvalidity"):
-                        conf = load_conf()
-                        conf["mail_last_uid"], conf["mail_uidvalidity"] = top, uidv
-                        save_conf(conf)
+                        conf_set(mail_last_uid=top, mail_uidvalidity=uidv)
                 except Exception as e:
-                    sys.stderr.write(f"  [posta] controllo: {e}\n")
+                    log_err("posta", e)
                 conf = load_conf()
             try:
                 agenda_tick(conf)
             except Exception as e:
-                sys.stderr.write(f"  [agenda] {e}\n")
+                log_err("agenda", e)
             conf = load_conf()
             if inbox_ready(conf) and conf.get("inbox_on", True) and time.time() - last_inbox > 60:
                 last_inbox = time.time()
                 try:
                     inbox_tick(conf)
                 except Exception as e:
-                    sys.stderr.write(f"  [casella] {e}\n")
+                    log_err("casella", e)
             conf = load_conf()
             if conf.get("notify_on", True) and conf.get("token") and conf.get("company_id"):
                 now = datetime.now()
@@ -2157,20 +2264,18 @@ def notifier_loop():
                     msgs = daily_messages(conf)
                     for m in msgs:
                         notify(*m)
-                    conf = load_conf()
-                    conf["last_daily"] = now.date().isoformat()
-                    save_conf(conf)
+                    conf_set(last_daily=now.date().isoformat())
                 if conf.get("notify_sdi", True) and time.time() - last_sdi > 1800:
                     last_sdi = time.time()
                     msgs, new = sdi_messages(conf)
                     for m in msgs[:5]:
                         notify(*m)
                     if new:
-                        conf = load_conf()
-                        conf["sdi_notified"] = (list(conf.get("sdi_notified") or []) + new)[-300:]
-                        save_conf(conf)
+                        with CONF_LOCK:
+                            old = load_conf().get("sdi_notified") or []
+                            conf_set(sdi_notified=(list(old) + new)[-300:])
         except Exception as e:
-            sys.stderr.write(f"  [notifiche] errore: {e}\n")
+            log_err("notifiche", e)
         time.sleep(60)
 
 
@@ -2270,11 +2375,11 @@ def update_apply():
     compile(src, "server.py", "exec")
     if f"VERSION = {latest}\n" not in src:
         raise ValueError("versione del file non coerente")
+    update_preflight(tmp)
     old = UPDATE_DIR + ".old"
     if os.path.isdir(old):
-        for n in os.listdir(old):
-            os.remove(os.path.join(old, n))
-        os.rmdir(old)
+        import shutil
+        shutil.rmtree(old, ignore_errors=True)
     if os.path.isdir(UPDATE_DIR):
         os.rename(UPDATE_DIR, old)
     os.rename(tmp, UPDATE_DIR)
@@ -2301,11 +2406,184 @@ def update_watch():
         time.sleep(6 * 3600)
 
 
+# ---- copie giornaliere dei dati (storico degli ultimi 30 giorni) -----------------
+STORICO_DIR = os.path.join(CONF_DIR, "storico")
+STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json"}
+STORICO_KEEP = 30
+
+
+def snapshot_now(tag):
+    import shutil
+    d = os.path.join(STORICO_DIR, tag)
+    os.makedirs(d, exist_ok=True)
+    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "dico_firma.json"):
+        src = os.path.join(CONF_DIR, name)
+        if os.path.exists(src) and _parse_ok(src):
+            shutil.copy2(src, os.path.join(d, name))
+    if os.path.isdir(DICO_DIR):
+        dd = os.path.join(d, "dico")
+        os.makedirs(dd, exist_ok=True)
+        for n in os.listdir(DICO_DIR):
+            if n.endswith(".json"):
+                shutil.copy2(os.path.join(DICO_DIR, n), os.path.join(dd, n))
+    try:
+        os.chmod(os.path.join(d, "config.json"), 0o600)
+    except OSError:
+        pass
+    return d
+
+
+def snapshot_list():
+    try:
+        return sorted((n for n in os.listdir(STORICO_DIR) if re.fullmatch(r"\d{4}-\d{2}-\d{2}(-prima-ripristino-\d{6})?", n)), reverse=True)
+    except OSError:
+        return []
+
+
+def snapshot_daily():
+    today = date.today().isoformat()
+    if STATE.get("snap") == today:
+        return
+    if not os.path.isdir(os.path.join(STORICO_DIR, today)):
+        snapshot_now(today)
+    import shutil
+    days = [n for n in snapshot_list() if len(n) == 10]
+    for old in days[STORICO_KEEP:]:
+        shutil.rmtree(os.path.join(STORICO_DIR, old), ignore_errors=True)
+    for n in snapshot_list():
+        if len(n) > 10 and n[:10] < (date.today() - timedelta(days=STORICO_KEEP)).isoformat():
+            shutil.rmtree(os.path.join(STORICO_DIR, n), ignore_errors=True)
+    STATE["snap"] = today
+
+
+def snapshot_restore(day, what):
+    if day not in snapshot_list() or what not in STORICO_FILES:
+        raise ValueError("copia non trovata")
+    src = os.path.join(STORICO_DIR, day, STORICO_FILES[what])
+    data = read_json(src, None, list)
+    if data is None:
+        raise ValueError("in quella copia non c'è questo elenco")
+    snapshot_now(date.today().isoformat() + "-prima-ripristino-" + datetime.now().strftime("%H%M%S"))
+    with LOCK, AGENDA_LOCK:
+        write_json(os.path.join(CONF_DIR, STORICO_FILES[what]), data)
+    return len(data)
+
+
+def data_status():
+    out = []
+    for label, name in (("Impostazioni", "config.json"), ("Promemoria", "promemoria.json"), ("Agenda", "agenda.json"),
+                        ("Cantieri", "cantieri.json"), ("Timbro e firma DiCo", "dico_firma.json")):
+        fp = os.path.join(CONF_DIR, name)
+        if not os.path.exists(fp):
+            out.append({"nome": label, "stato": "vuoto"})
+            continue
+        out.append({"nome": label, "stato": "ok" if _parse_ok(fp) else "rovinato",
+                    "kb": round(os.path.getsize(fp) / 1024, 1),
+                    "modificato": datetime.fromtimestamp(os.path.getmtime(fp)).isoformat(timespec="minutes")})
+    try:
+        n = len([x for x in os.listdir(DICO_DIR) if x.endswith(".json")])
+    except OSError:
+        n = 0
+    out.append({"nome": "DiCo in archivio", "stato": "ok", "n": n})
+    return out
+
+
+def quadro_status():
+    try:
+        st = os.statvfs(CONF_DIR)
+        free_mb = int(st.f_bavail * st.f_frsize / 1024 / 1024)
+    except OSError:
+        free_mb = None
+    prev = None
+    try:
+        sp = os.path.join(UPDATE_DIR + ".old", "server.py")
+        m = re.search(r"^VERSION = (\d+)$", open(sp, encoding="utf-8").read(), re.M)
+        prev = int(m.group(1)) if m else None
+    except OSError:
+        pass
+    beat = STATE.get("beat") or 0
+    return {"version": VERSION, "started": datetime.fromtimestamp(STATE["started"]).isoformat(timespec="minutes"),
+            "uptime_h": round((time.time() - STATE["started"]) / 3600, 1),
+            "controlli_ok": bool(beat) and time.time() - beat < 300,
+            "ultimo_controllo": datetime.fromtimestamp(beat).isoformat(timespec="minutes") if beat else None,
+            "spazio_libero_mb": free_mb, "versione_precedente": prev if prev and prev < VERSION else None,
+            "dati": data_status(), "copie": snapshot_list()[:40], "errori": list(reversed(STATE["errors"]))[:30]}
+
+
+def update_rollback():
+    """Torna alla versione installata prima dell'ultimo aggiornamento."""
+    if not ADDON:
+        raise ValueError("solo su Home Assistant")
+    old = UPDATE_DIR + ".old"
+    sp = os.path.join(old, "server.py")
+    if not os.path.exists(sp):
+        raise ValueError("non c'è una versione precedente salvata")
+    compile(open(sp, encoding="utf-8").read(), sp, "exec")
+    import shutil
+    bad = UPDATE_DIR + ".scartata"
+    shutil.rmtree(bad, ignore_errors=True)
+    if os.path.isdir(UPDATE_DIR):
+        os.rename(UPDATE_DIR, bad)
+    os.rename(old, UPDATE_DIR)
+    m = re.search(r"^VERSION = (\d+)$", open(os.path.join(UPDATE_DIR, "server.py"), encoding="utf-8").read(), re.M)
+    return int(m.group(1)) if m else 0
+
+
+def update_preflight(folder):
+    """Prova la versione nuova su una porta di servizio prima di installarla: se non risponde, non si installa."""
+    import shutil
+    import tempfile
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        port = so.getsockname()[1]
+    work = tempfile.mkdtemp(prefix="quadro-prova-")
+    try:
+        if os.path.exists(CONF_FILE):
+            shutil.copy2(CONF_FILE, os.path.join(work, "config.json"))
+        env = dict(os.environ, PGE_PORT=str(port), PGE_CONF_DIR=work, PGE_NO_NOTIFY="1",
+                   PGE_NO_BROWSER="1", HOST="127.0.0.1", PGE_PREFLIGHT="1")
+        proc = subprocess.Popen([sys.executable, "-u", os.path.join(folder, "server.py")], env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        ok = False
+        try:
+            for _ in range(40):
+                time.sleep(0.5)
+                if proc.poll() is not None:
+                    break
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/session", timeout=3) as r:
+                        ok = r.status == 200
+                except urllib.error.HTTPError as e:
+                    ok = e.code in (401, 403)
+                except Exception:
+                    continue
+                if ok:
+                    break
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(5)
+                except Exception:
+                    proc.kill()
+        if not ok:
+            err = ""
+            try:
+                err = (proc.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()[-1:]
+                err = err[0] if err else ""
+            except Exception:
+                pass
+            raise ValueError("la versione nuova non parte, aggiornamento annullato" + (f" ({err[:200]})" if err else ""))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     prev_cleanup()
     if ONLINE and not password():
         print("ATTENZIONE: manca APP_PASSWORD. L'app resterà chiusa finché non la imposti.")
     try:
+        ThreadingHTTPServer.daemon_threads = True
         srv = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:
         print("Quadro è già aperto, apro il browser.")
@@ -2317,7 +2595,7 @@ def main():
         print("  Lascia aperta questa finestra mentre lavori. Per chiudere: Ctrl+C\n")
         if not os.environ.get("PGE_NO_BROWSER"):
             threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    if ADDON:
+    if ADDON and not os.environ.get("PGE_PREFLIGHT"):
         threading.Thread(target=update_watch, daemon=True).start()
     if not ONLINE and not ADDON:
         threading.Thread(target=self_update_watch, daemon=True).start()
