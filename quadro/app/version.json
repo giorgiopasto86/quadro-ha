@@ -1,9 +1,9 @@
 {
- "version": 48,
- "notes": "Ricerca unica (\u2318K sul Mac, lente sulla Home dell'iPhone) e fatturato totale nella scheda cliente.",
+ "version": 49,
+ "notes": "Corretto il menu laterale del Mac che si spezzava in due colonne.",
  "sha256": {
-  "server.py": "39458650d5c44b3b241e4cbe4b9e9ec27ae6c92803ce9d759e4f313cc5896c5d",
-  "index.html": "bed2b94ad60f0eb29e9a733d7277289bdfb70e4c34d201b5f54fe17a99f89da8",
+  "server.py": "36d7b94837fbef770d28ea587f8156cf64013fe75e0d898db221559b89c405a6",
+  "index.html": "604027f2dede3b9c7e5b798330b4a9d5248f1fb48b12b79e51fe629f40bfaed8",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

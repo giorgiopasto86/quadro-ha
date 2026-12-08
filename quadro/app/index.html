@@ -356,10 +356,11 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .hq button{border-radius:16px}
 @media (min-width:901px){
   body{padding-left:248px}
-  header{position:fixed;left:0;top:0;bottom:0;width:248px;flex-direction:column;align-items:stretch;gap:0;padding:20px 14px 16px;border-bottom:0;border-right:1px solid var(--line);border-image:none;overflow-y:auto;z-index:20}
+  header{position:fixed;left:0;top:0;bottom:0;width:248px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:20px 14px 16px;border-bottom:0;border-right:1px solid var(--line);border-image:none;overflow-y:auto;z-index:20}
   header h1{padding:0 10px 14px}
   header h1 img{height:32px}
-  nav{flex-direction:column;flex-wrap:nowrap;gap:2px;flex:1}
+  nav{flex-direction:column;flex-wrap:nowrap;gap:2px;flex:1 0 auto}
+  nav button{padding:8px 12px}
   nav button{display:flex;align-items:center;gap:12px;text-align:left;padding:9px 12px;border-radius:10px;opacity:1;color:#4a4241;font-weight:500}
   nav button:hover{background:var(--bg);color:var(--ink)}
   nav button.on{background:var(--brand-soft);color:var(--brand);font-weight:650}
@@ -962,7 +963,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 48;
+const APP_VERSION = 49;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
