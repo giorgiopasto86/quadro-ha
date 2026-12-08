@@ -1,9 +1,9 @@
 {
- "version": 56,
- "notes": "iPhone: barra in basso sempre visibile dentro Home Assistant",
+ "version": 57,
+ "notes": "Casella: lettura dell'indirizzo Home Assistant Cloud",
  "sha256": {
-  "server.py": "a7aec58d278834055c86a1751d0261e9dd7f12cec2ccd8335a3f5b51381c1a06",
-  "index.html": "1dfa3c023a64517c3b10fccbb13e01d8eea75de9ca79f71de161556f0971fbf3",
+  "server.py": "cb4b03ee1349760bf12cc1e596e0da6fb233f4a0d4dc6d789a8b52e07a114b64",
+  "index.html": "3ff6df8d409789510e308590541947fb48cd4ca3633187e1c308efcf8e3e0d1c",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
