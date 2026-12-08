@@ -1,9 +1,9 @@
 {
- "version": 50,
- "notes": "Nuova sezione Cantieri: documenti collegati, ore di lavoro, materiale da portare, foto, DiCo e note per ogni lavoro.",
+ "version": 51,
+ "notes": "iPhone: tasti e campi pi\u00f9 grandi e leggibili in tutta l'app",
  "sha256": {
-  "server.py": "3e2ac0e3d36b3037c19376005d770abd89909a83b93618faf7f3fe3269f5c6e3",
-  "index.html": "11c3cf3de342a58d33b8652b42b644d2a393dd1137212ef3709c90340e260b85",
+  "server.py": "c6627bc6b7972dc9636807eed1cf3cb5cab4b3b4b84164a0edb4eb9f2bb83e63",
+  "index.html": "15c2f6efe4fc11c84b6ead43077f9e08cfc1ec0cf5e6804e25ea6f069677e3ec",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

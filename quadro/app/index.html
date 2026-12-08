@@ -459,6 +459,52 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   .modal{background:rgba(0,0,0,.6)}
   header h1 img{filter:brightness(0) invert(1) contrast(.9)}
 }
+
+/* v51: iPhone, tasti e campi più grandi e leggibili ovunque */
+@media (max-width:720px){
+  .btn{min-height:44px;padding:10px 14px;font-size:15px;border-radius:12px}
+  .btn.small{min-height:38px;padding:7px 12px;font-size:14px;border-radius:10px}
+  input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font-size:16px!important}
+  label.f input:not([type=checkbox]),label.f select,select.inl,input.inl,.memo-add input,.cadd input,.doc-tools input,.gs-in{min-height:44px;border-radius:10px}
+  label.f{font-size:14px}
+  input[type=checkbox]{width:22px;height:22px}
+  .chip{min-height:38px;padding:8px 14px;font-size:14.5px}
+  .chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%;padding-bottom:2px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none}
+  .bar{gap:8px}
+  .bar>.chips{flex:1 1 100%;order:-1}
+  #tab-doc>.bar{display:grid;grid-template-columns:1fr 1fr}
+  #tab-doc>.bar>.chips{grid-column:1/-1}
+  #tab-doc>.bar>.spacer{display:none}
+  #tab-doc>.bar>.btn{width:100%}
+  #monthbar{flex-wrap:nowrap}
+  #monthbar .month{flex:1;min-width:0}
+  #monthbar .month b{min-width:0;flex:1;font-size:15px}
+  #monthbar .month button{width:40px;height:38px}
+  #monthbar .spacer{display:none}
+  .memo-seg button{min-height:42px}
+  .crow .del{min-width:40px;min-height:40px}
+  .crow{padding:12px 14px}
+  .hlink{padding:8px 0;font-size:15px}
+  .card h2{padding:14px 14px;font-size:16px}
+  .card h2 .btn{margin-left:auto}
+  .card .body{padding:14px}
+  .kv{font-size:15px;gap:6px 12px}
+  td,th{font-size:14px}
+  tr.click td{padding-top:11px;padding-bottom:11px}
+  .modal .actions .btn{min-height:46px}
+  #monthbar .month b{white-space:nowrap;font-size:15px;text-align:center}
+  #monthbar .month button{width:34px;flex:none}
+  #monthbar .btn{padding:8px 11px}
+  .card h2 input,.card h2 .inl{flex:1 1 100%;width:100%}
+  #payBar{gap:10px}
+  #payBar label.f:has(#payAccount){flex:1 1 100%}
+  #payAccount{flex:1;min-width:0}
+  #payBtn{width:100%}
+  .btn:disabled{opacity:.6}
+  .tag{font-size:12.5px;padding:2px 9px}
+}
 </style>
 </head>
 <body>
@@ -498,7 +544,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
       <b id="mLabel"></b>
       <button id="mNext" title="Mese successivo">›</button>
     </div>
-    <button class="btn small" id="mToday">Mese corrente</button>
+    <button class="btn small" id="mToday">Oggi</button>
     <div class="spacer"></div>
     <button class="btn" id="reload">Aggiorna</button>
   </div>
@@ -994,7 +1040,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 50;
+const APP_VERSION = 51;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
