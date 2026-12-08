@@ -822,7 +822,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1949,7 +1949,7 @@ function quoteItems(d, vatId){
       sub += r2(qty * price);
       }
       // subtotale solo come testo: quantità 0 e prezzo 0, quindi non entra nel totale del documento
-      if (sec && voci.length) out.push({ name: `Totale ${sec}: ${eur(r2(sub))}`, qty: 0, net_price: 0, vat: { id: vatId } });
+      if (sec && voci.length) out.push({ name: `Totale ${sec}: € ${r2(sub).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`, qty: 0, net_price: 0, vat: { id: vatId } });
     }
   }
   if (!out.some(i => i.qty)) throw new ApiError("Nel file non trovo le voci del preventivo.");

@@ -1,9 +1,9 @@
 {
- "version": 24,
- "notes": "Importa preventivo: riga di subtotale alla fine di ogni ambiente (solo testo, non entra nel totale).",
+ "version": 25,
+ "notes": "Subtotali del preventivo scritti come \u20ac 1.178,00.",
  "sha256": {
-  "server.py": "989052aef2019535f492460721afe4b3460452fb61b6504ea68e88291b04ca04",
-  "index.html": "b77be32b673d825741407b6860e87c2f5159fcf97c70993b23eff22a89e4dd07",
+  "server.py": "1a0cca4287ad3e2f5ecfb73b9d72b6b2f9a6cc7a75a34def2a22d07836b62300",
+  "index.html": "0b227a30f39ea500eb93c61f2f00c31e00bcdc57c6bdfb5ec1f69087f33f7e78",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
