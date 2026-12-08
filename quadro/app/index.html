@@ -391,8 +391,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   /* dentro l'app Home Assistant: niente striscia in alto, barra in basso più alta (la linea di casa dell'iPhone la copre) */
   body.in-ha header{position:static;padding:0;border:0;border-image:none;background:none;box-shadow:none;min-height:0}
   body.in-ha header .who,body.in-ha header .logout{display:none}
-  body.in-ha header nav{padding-bottom:calc(4px + max(env(safe-area-inset-bottom), 24px))}
-  body.in-ha main{padding-top:14px;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+  body.in-ha header nav{bottom:var(--navlift,0px);padding-bottom:calc(4px + max(env(safe-area-inset-bottom), 24px))}
+  body.in-ha main{padding-top:14px;padding-bottom:calc(110px + var(--navlift,0px) + env(safe-area-inset-bottom))}
   .hq{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;overflow:visible}
   .hq button{min-width:0;padding:10px 2px 8px;font-size:11.5px;border-radius:14px}
   .hq button .ic{width:22px;height:22px}
@@ -939,7 +939,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 
 <script>
 "use strict";
-const APP_VERSION = 44;
+const APP_VERSION = 45;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1029,6 +1029,25 @@ function setTab(t){
   $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa"].includes(t));
   refresh();
 }
+// Dentro Home Assistant la pagina sta in un riquadro che può essere più alto della parte visibile
+// (la barra di HA in alto lo spinge giù): misuro quanto esce sotto e alzo la barra in basso di tanto.
+function fitNav(){
+  let lift = 0;
+  try {
+    const fe = window.frameElement, top = window.top;
+    if (fe && top) {
+      const r = fe.getBoundingClientRect(), vis = (top.visualViewport ? top.visualViewport.height : top.innerHeight) - Math.max(0, r.top);
+      lift = Math.max(0, Math.round(window.innerHeight - vis));
+      if (lift > 200) lift = 0;
+    }
+  } catch (e) {}
+  document.documentElement.style.setProperty("--navlift", lift + "px");
+}
+fitNav();
+window.addEventListener("resize", fitNav);
+try { window.top.addEventListener("resize", fitNav); if (window.top.visualViewport) window.top.visualViewport.addEventListener("resize", fitNav); } catch (e) {}
+[300, 1000, 2500, 5000].forEach(ms => setTimeout(fitNav, ms));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { fitNav(); setTimeout(fitNav, 500); } });
 $("#navMore").onclick = () => {
   const items = [...document.querySelectorAll("#nav button.more")];
   const close = sheet("Altre sezioni", `<div class="more-grid">${items.map(b => `<button type="button" data-mt="${b.dataset.tab}" class="${b.classList.contains("on") ? "on" : ""}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>`).join("")}</div>`, [{label:"Chiudi"}]);

@@ -1,9 +1,9 @@
 {
- "version": 44,
- "notes": "iPhone: tolta la striscia in alto, barra in basso pi\u00f9 alta con le scritte visibili, tasti rapidi tutti in una riga.",
+ "version": 45,
+ "notes": "iPhone: la barra in basso si alza da sola quanto serve dentro Home Assistant, anche appena aperto.",
  "sha256": {
-  "server.py": "cf1c1daa718b1f15c1b9435391c7e85e1837089a9e94c9645c0722ec66824202",
-  "index.html": "d745460132beb2786a6d500450aff0812100fcc44fea4d8de25125e948bbc62e",
+  "server.py": "b8b84aab66044532090c85f87640909439de325f58bfd6775fc3844c9e92ce25",
+  "index.html": "303e706381807a121927c5272d8165b3a34a4ff2d77bf4e1a0d2f9d4b275f24d",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
