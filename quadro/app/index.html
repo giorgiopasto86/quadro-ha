@@ -506,7 +506,6 @@ nav button.on .badge{background:#fff;color:var(--brand)}
       <span class="spacer"></span>
       <button class="btn" id="docDico">📋 DiCo</button>
       <button class="btn" id="docNewRap">📷 Nuovo rapportino</button>
-      <button class="btn" id="docPrev">📄 Preventivi PDF</button>
       <button class="btn" id="docImport">📥 Importa preventivo</button>
       <button class="btn primary" id="docNew">+ Nuovo documento</button>
     </div>
@@ -658,7 +657,6 @@ nav button.on .badge{background:#fff;color:var(--brand)}
       <div class="bar"><button class="btn small" id="cliBack">← Tutti i clienti</button></div>
       <div class="card"><div class="body" id="cliHead"></div></div>
       <div class="kpis" id="cliKpis"></div>
-      <div class="card"><h2>Preventivi PDF</h2><div id="cliPge"></div></div>
       <div class="card">
         <h2>Documenti</h2>
         <div class="body" style="padding-bottom:0"><div class="chips" id="cliChips"></div></div>
@@ -822,7 +820,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1601,6 +1599,7 @@ async function openDoc(id){
     toast(`SdI: ${r.reason || "nessun motivo indicato"}${r.code ? " (" + r.code + ")" : ""}`, true); return true; }});
   if (["quote","proforma","order","delivery_note","work_report"].includes(d.type)) btns.push({label: d.attachment_url ? "📎 Cambia PDF allegato" : "📎 Allega PDF", fn: () => { pickPdf(f => attachPdf(d, f)); return true; }});
   if (["quote","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Trasforma in fattura", fn: () => transformDoc(d)});
+  if (["quote","proforma","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Elimina", cls:"danger", fn: () => deleteDoc(d)});
   btns.push({label:"Chiudi", cls:""});
   sheet(`${t.one} ${d.number ?? ""}${d.numeration || ""}`, html, btns);
 }
@@ -1800,109 +1799,14 @@ $("#edSave").onclick = async () => {
 };
 $("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; });
 
-// ---------- PREVENTIVI PDF (il PDF impaginato è il documento, salvato su Home Assistant) ----------
-const PREV_STATI = { "": "da inviare", inviato: "inviato", accettato: "accettato", rifiutato: "rifiutato" };
-const PREV_TAG = { "": "", inviato: "", accettato: "ok", rifiutato: "late" };
-async function prevApi(method, path, body){
-  const r = await fetch("api/prev" + path, method === "GET" ? {} : {method, headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
-  if (r.status === 401) { showLogin(); throw new ApiError("Sessione scaduta: rientra."); }
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(j.error || `Errore ${r.status}`); return j.data;
-}
-const fileB64 = f => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(f); });
-async function pdfMeta(file){
-  // i PDF fatti da Claude portano dentro cliente, luogo, data, oggetto e totale
-  try {
-    const txt = new TextDecoder("latin1").decode(await file.arrayBuffer());
-    const m = txt.match(/PGEQUADRO:([A-Za-z0-9+\/=]+)/); if (!m) return null;
-    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]), c => c.charCodeAt(0))));
-  } catch (e) { return null; }
-}
-const prevName = p => `Preventivo ${p.cliente}${p.data ? " " + dIt(p.data).replace(/\//g, "-") : ""}.pdf`.replace(/[^\w.\- àèéìòù]/gi, " ").replace(/\s+/g, " ");
-const prevRow = p => `<tr class="click" data-prev="${esc(p.id)}"><td style="width:92px">${p.data ? dIt(p.data) : ""}</td>
-  <td><b>${esc(p.cliente)}</b><div class="sub">${esc(p.oggetto || p.luogo || "")}</div></td>
-  <td class="num">${p.totale ? eur(p.totale) : ""}<div class="sub"><span class="tag ${PREV_TAG[p.stato || ""]}">${PREV_STATI[p.stato || ""]}</span></div></td></tr>`;
-document.addEventListener("click", e => { const r = e.target.closest("[data-prev]"); if (r) prevOpen(r.dataset.prev).catch(err => toast(err.message, true)); });
-$("#docPrev").onclick = () => prevArchive().catch(e => showMsg("#docMsg", esc(e.message)));
-async function prevArchive(){
-  const list = await prevApi("GET", "");
-  sheet("Preventivi PDF", `<p class="muted" style="margin-top:0">I preventivi impaginati (quelli che ti prepara Claude), salvati in Quadro e legati al cliente.</p>
-    ${list.length ? `<table><tbody>${list.map(prevRow).join("")}</tbody></table>` : `<div class="empty">Ancora nessun preventivo PDF.</div>`}`,
-    [{label:"Chiudi"}, {label:"+ Carica PDF", cls:"primary", fn: () => { setTimeout(() => prevUpload({}).catch(e => toast(e.message, true)), 300); }}]);
-}
-async function renderCliPge(c){
-  const all = await prevApi("GET", "");
-  const mine = all.filter(p => (p.client_id && p.client_id === c.id) || (p.cliente || "").trim().toLowerCase() === (c.name || "").trim().toLowerCase());
-  $("#cliPge").innerHTML = mine.length ? `<table><tbody>${mine.map(prevRow).join("")}</tbody></table>` : `<div class="empty">Nessun preventivo PDF per questo cliente.</div>`;
-}
-async function prevUpload(pre){
-  await loadRef();
-  sheet("Carica preventivo PDF", `<div class="grid big">
-    <label class="f wide">PDF del preventivo * <input type="file" id="pvFile" accept="application/pdf,.pdf"></label>
-    <label class="f wide">Cliente * <input id="pvCli" list="cliList" value="${esc(pre.cliente || "")}" autocomplete="off"></label>
-    <label class="f">Luogo <input id="pvLuogo"></label>
-    <label class="f">Data <input type="date" id="pvData" value="${todayIso()}"></label>
-    <label class="f wide">Oggetto <input id="pvOgg" placeholder="Es. Impianto elettrico appartamento"></label>
-    <label class="f">Totale oltre IVA € <input id="pvTot" inputmode="decimal"></label></div>
-    <div id="pvInfo" class="muted" style="font-size:13px;margin-top:8px">Se il PDF l'ha fatto Claude, i campi si compilano da soli.</div>`, [
-    {label:"Annulla"},
-    {label:"Salva", cls:"primary", fn: async () => {
-      const f = $("#pvFile").files[0], cli = $("#pvCli").value.trim();
-      if (!f) throw new ApiError("Scegli il PDF.");
-      if (!cli) throw new ApiError("Manca il cliente.");
-      if (f.size > 18 * 1048576) throw new ApiError("Il PDF è troppo grande (massimo 18 MB).");
-      const known = findByName(S.ref.clients, cli);
-      const p = await prevApi("POST", "", { cliente: known ? known.name : cli, client_id: known ? known.id : (pre.client_id || null), luogo: $("#pvLuogo").value.trim(),
-        data: $("#pvData").value, oggetto: $("#pvOgg").value.trim(), totale: parseNum($("#pvTot").value || "0") || 0, stato: "", file: f.name, pdf: await fileB64(f) });
-      toast("Preventivo salvato in Quadro.");
-      if (S.tab === "cli" && S.cli.data) renderCliPge(S.cli.data).catch(() => {});
-      setTimeout(() => prevOpen(p.id).catch(e => toast(e.message, true)), 300);
-    }}]);
-  $("#pvFile").onchange = async () => {
-    const f = $("#pvFile").files[0]; if (!f) return;
-    const m = await pdfMeta(f);
-    if (!m) { $("#pvInfo").textContent = "Compila tu cliente e totale."; return; }
-    if (m.cliente && !pre.cliente) $("#pvCli").value = m.cliente;
-    if (m.luogo) $("#pvLuogo").value = m.luogo;
-    if (m.data) $("#pvData").value = m.data;
-    if (m.oggetto) $("#pvOgg").value = m.oggetto;
-    if (m.totale != null) $("#pvTot").value = fmtNum(m.totale);
-    $("#pvInfo").textContent = "Dati letti dal PDF: controllali e salva.";
-  };
-}
-async function prevFile(p){
-  const r = await fetch(`api/prev/${p.id}.pdf`); if (!r.ok) throw new ApiError("Non trovo il PDF.");
-  return new File([await r.blob()], prevName(p), {type:"application/pdf"});
-}
-async function prevOpen(id){
-  const p = (await prevApi("GET", "")).find(x => x.id === id); if (!p) throw new ApiError("Preventivo non trovato.");
-  const f = await prevFile(p), url = URL.createObjectURL(f);
-  const canShare = navigator.canShare && navigator.canShare({files:[f]});
-  const close = sheet(`Preventivo – ${p.cliente}`, `<div class="kv">
-      <span>Cliente</span><span><b>${esc(p.cliente)}</b>${p.luogo ? " · " + esc(p.luogo) : ""}</span>
-      ${p.oggetto ? `<span>Oggetto</span><span>${esc(p.oggetto)}</span>` : ""}
-      <span>Data</span><span>${p.data ? dIt(p.data) : "—"}</span>
-      <span>Totale</span><span>${p.totale ? eur(p.totale) + " oltre IVA" : "—"}</span>
-      <span>Stato</span><span><select id="pvStato">${Object.entries(PREV_STATI).map(([k, v]) => `<option value="${k}" ${k === (p.stato || "") ? "selected" : ""}>${v}</option>`).join("")}</select></span></div>
-    <iframe src="${url}" title="${esc(f.name)}" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px;margin-top:12px"></iframe>`, [
-    {label:"Chiudi", fn: async () => { URL.revokeObjectURL(url); }},
-    {label:"Elimina", fn: async () => {
-      if (!await confirmBox("Eliminare il preventivo?", `<p>Tolgo da Quadro il PDF del preventivo di <b>${esc(p.cliente)}</b>.</p>`)) return true;
-      await prevApi("POST", "/delete", { id: p.id }); toast("Preventivo eliminato."); URL.revokeObjectURL(url);
-      if (S.tab === "cli" && S.cli.data) renderCliPge(S.cli.data).catch(() => {}); }},
-    {label:"Invia per e-mail", fn: async () => {
-      if (!mailReady()) throw new ApiError("Collega prima la posta in Impostazioni → Posta PGE.");
-      let to = ""; if (p.client_id) { try { to = ((await api("GET", `${C()}/entities/clients/${p.client_id}`)).data || {}).email || ""; } catch (e) {} }
-      composeMail("new", { title:"Invia preventivo", to, subject:`Preventivo ${p.oggetto || "impianto elettrico"}${p.luogo ? " - " + p.luogo : ""}`,
-        body:`Gentile ${p.cliente},\nin allegato il nostro preventivo${p.oggetto ? " per " + p.oggetto.toLowerCase() : ""}.\nRestiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti`,
-        files:[{ name:f.name, ctype:"application/pdf", data: await fileB64(f) }] });
-      if (!p.stato) prevApi("POST", "", { id:p.id, stato:"inviato" }).catch(() => {});
-      return true; }},
-    canShare ? {label:"WhatsApp / Condividi", cls:"green", fn: async () => { try { await navigator.share({files:[f], text:`Preventivo ${p.cliente}`}); } catch (e) {} return true; }}
-             : {label:"Scarica", cls:"primary", fn: async () => { const a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); return true; }}]);
-  $("#pvStato").onchange = async e => {
-    try { await prevApi("POST", "", { id:p.id, stato:e.target.value }); toast("Stato aggiornato.");
-      if (S.tab === "cli" && S.cli.data) renderCliPge(S.cli.data).catch(() => {}); } catch (err) { toast(err.message, true); }
-  };
+// ---------- elimina documento (solo preventivi, proforma, ordini, DDT, rapportini) ----------
+async function deleteDoc(d){
+  const t = DT(d.type);
+  if (!await confirmBox(`Eliminare ${t.one.toLowerCase()} n. ${d.number ?? ""}${d.numeration || ""}?`,
+    `<p><b>${esc((d.entity && d.entity.name) || "")}</b> · ${dIt(d.date)} · ${eur(r2(d.amount_net || 0))}</p><p>Lo cancello da Fatture in Cloud. <b>Non si può annullare.</b></p>`)) return true;
+  await api("DELETE", `${C()}/issued_documents/${d.id}`);
+  toast(`${t.one} eliminato.`);
+  if (S.tab === "cli" && S.cli.id) openClient(S.cli.id).catch(() => {}); else renderDocs().catch(() => {});
 }
 
 // ---------- PDF allegato ai documenti (es. il preventivo impaginato da Claude) ----------
@@ -3236,8 +3140,7 @@ async function openClient(id){
       ${c.notes ? kv("Note", esc(c.notes)) : ""}
     </div>
     <div class="actions-row">
-      <button class="btn primary" id="cliPgeUp">📄 Preventivo PDF</button>
-      <button class="btn" data-newfor="quote">+ Preventivo FiC</button>
+      <button class="btn primary" data-newfor="quote">+ Preventivo</button>
       <button class="btn primary" data-newfor="invoice">+ Fattura</button>
       <button class="btn" data-newfor="work_report_photo">📷 Rapportino</button>
       <button class="btn" data-newfor="dico">📋 DiCo</button>
@@ -3245,8 +3148,6 @@ async function openClient(id){
       <button class="btn" data-newfor="delivery_note">+ DDT</button>
     </div>`;
   $("#cliEdit").onclick = () => editClient(c);
-  $("#cliPgeUp").onclick = () => prevUpload({ cliente: c.name, client_id: c.id }).catch(e => toast(e.message, true));
-  renderCliPge(c).catch(e => { $("#cliPge").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   $("#cliDocs").innerHTML = `<div class="loading">Carico i documenti…</div>`;
   const types = DOC_TYPES.filter(t => !t.supplier).map(t => t.t);
   const res = await Promise.all(types.map(t => listAll(`${C()}/issued_documents`, {type:t, fieldset:"detailed", q:`entity.id = ${id}`, sort:"-date"})
