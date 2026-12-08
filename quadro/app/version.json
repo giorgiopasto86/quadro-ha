@@ -1,9 +1,9 @@
 {
- "version": 54,
- "notes": "Stabilit\u00e0: dati pi\u00f9 sicuri, copie giornaliere, prova degli aggiornamenti, stato di Quadro",
+ "version": 55,
+ "notes": "Grafica: Home pi\u00f9 compatta, icone uniformi, ricerca nella Home, cantieri pi\u00f9 chiari",
  "sha256": {
-  "server.py": "473e367b12a2f163001cdc2a054985291023330c3d6c4697d11d11ac2192e95d",
-  "index.html": "e749c44f4755e64ffb8e46a6633fd80e98f3157b75a67ce4434f3c60e9dbaa02",
+  "server.py": "32e7954eaf6e3d62b7762784acec2d2579fa4760d6ab85f19b1d3351e588ee47",
+  "index.html": "681a61e5ac265c7a1e3a942c88a3748ba237dc00007997e66dc72d8e16972856",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

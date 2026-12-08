@@ -408,8 +408,9 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 /* ricerca unica */
 .nsearch{display:none!important}
 @media (min-width:901px){.nsearch{display:flex!important;align-items:center;gap:10px;margin:0 0 6px;padding:9px 12px;border:1px solid var(--line)!important;border-radius:10px;background:var(--bg)!important;color:var(--muted)!important;font-weight:500}.nsearch kbd{margin-left:auto;font:600 11px Inter,sans-serif;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px}}
-#hSearch{display:grid;place-items:center}#hSearch .ni{width:19px;height:19px}
-@media (min-width:901px){#hSearch{display:none}}
+.hsearch{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 14px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:15px;color:var(--muted);cursor:pointer;text-align:left}
+.hsearch .ni{width:19px;height:19px;flex:none}
+@media (min-width:901px){.hsearch{display:none}}
 .gs-in{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
 .gs-g{margin-top:16px}
 .gs-g h4{margin:0 0 6px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
@@ -506,6 +507,49 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   .tag{font-size:12.5px;padding:2px 9px}
 }
 body:not(.in-ha) .haonly{display:none!important}
+
+/* ---- v55: ritocchi grafici ---- */
+.ico{width:1.05em;height:1.05em;vertical-align:-.17em;flex:none;display:inline-block}
+.btn .ico{margin-right:2px}
+.memo-seg button .ico{margin-right:4px;vertical-align:-.2em}
+.card h2 .ico{color:var(--brand);margin-right:2px}
+.tx > .muted .ico{color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:0;background:#c9c6c0}
+.dot.g{background:#1e7a46}.dot.r{background:var(--brand)}
+.more-t{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 2px 8px}
+.more-t:first-child{margin-top:0}
+.clist button{border-left:5px solid #c9c6c0}
+.clist button.st-in_corso{border-left-color:var(--brand)}
+.clist button.st-attesa{border-left-color:#d99a1e}
+.clist button.st-finito{border-left-color:#b9b4ae}
+.hq button{line-height:1.15;text-align:center}
+.hq .qs{display:none}
+@media (max-width:720px){.hq .ql{display:none}.hq .qs{display:inline}}
+@media (max-width:900px){.cgrid{grid-template-columns:minmax(0,1fr)}}
+.cadd input{min-width:0}
+@media (max-width:720px){
+  .quadro{gap:8px;margin-bottom:14px}
+  .mod{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:10px 12px;min-height:0;border-radius:14px}
+  .mod .led{position:absolute;top:9px;right:9px;margin:0;width:8px;height:8px}
+  .mod-n{grid-row:1/3;font-size:22px;margin:0;letter-spacing:-.4px}
+  .mod-l{font-size:12.5px;line-height:1.2;padding-right:8px}
+  .mod-s{font-size:11.5px;min-height:0}
+  .hq button{font-size:10.5px;padding:9px 1px 7px;letter-spacing:-.15px}
+  .more-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .more-grid button{padding:10px 2px;font-size:12px;gap:4px}
+  .more-grid button .ni{width:22px;height:22px}
+  .ck{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 4px;cursor:pointer}
+  .ck .kpi{border:0;border-radius:0;padding:0 6px;background:none;text-align:center}
+  .ck .kpi + .kpi{border-left:1px solid var(--line)}
+  .ck .kpi small{font-size:11px}
+  .ck .kpi b{font-size:14.5px;white-space:nowrap}
+  .ck .kpi .muted{display:none}
+  .ck.open{grid-template-columns:1fr 1fr;row-gap:12px}
+  .ck.open .kpi{text-align:left;padding:0 10px}
+  .ck.open .kpi:nth-child(3){border-left:0}
+  .ck.open .kpi .muted{display:block}
+  .ck.open .kpi b{font-size:18px}
+}
 </style>
 </head>
 <body>
@@ -555,8 +599,9 @@ body:not(.in-ha) .haonly{display:none!important}
   <section id="tab-home">
     <div class="hd">
       <div><h1 id="hHello">Buongiorno</h1><p id="hDate"></p></div>
-      <div style="display:flex;gap:8px"><button class="hd-reload haonly goCasa" id="hCasa" aria-label="Vai a Casa Pastorelli" title="Casa Pastorelli"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg></button><button class="hd-reload" id="hSearch" aria-label="Cerca in Quadro"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="hd-reload" id="hReload" aria-label="Aggiorna">↻</button></div>
+      <div style="display:flex;gap:8px"><button class="hd-reload haonly goCasa" id="hCasa" aria-label="Vai a Casa Pastorelli" title="Casa Pastorelli"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg></button></div>
     </div>
+    <button type="button" class="hsearch" id="hSearch"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Cerca cliente, cantiere, documento…</span></button>
     <div class="quadro" id="hPanel" aria-label="Situazione di oggi">
       <button class="mod" data-go="ag"><i class="led" id="ledAg"></i><span class="mod-n" id="nAg">–</span><span class="mod-l">Appuntamenti oggi</span><span class="mod-s" id="sAg"></span></button>
       <button class="mod" data-go="memo"><i class="led" id="ledMemo"></i><span class="mod-n" id="nMemo">–</span><span class="mod-l">Cose da fare</span><span class="mod-s" id="sMemo"></span></button>
@@ -564,10 +609,10 @@ body:not(.in-ha) .haonly{display:none!important}
       <button class="mod" data-go="mail"><i class="led" id="ledMail"></i><span class="mod-n" id="nMail">–</span><span class="mod-l">Mail da leggere</span><span class="mod-s" id="sMail"></span></button>
     </div>
     <nav class="hq" id="hQuick" aria-label="Azioni rapide">
-      <button data-q="ag"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Impegno</button>
+      <button data-q="ag"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="ql">Appuntamento</span><span class="qs">Agenda</span></button>
       <button data-q="memo"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Promemoria</button>
       <button data-q="dico"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>DiCo</button>
-      <button data-q="fatt"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Fattura</button>
+      <button data-q="fatt"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span class="ql">Nuova fattura</span><span class="qs">Fattura</span></button>
       <button data-q="mail"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Mail</button>
     </nav>
     <div class="hgrid">
@@ -689,9 +734,9 @@ body:not(.in-ha) .haonly{display:none!important}
     <div class="bar">
       <div class="chips" id="docTypes"></div>
       <span class="spacer"></span>
-      <button class="btn" id="docDico">📋 DiCo</button>
-      <button class="btn" id="docNewRap">📷 Nuovo rapportino</button>
-      <button class="btn" id="docImport">📥 Importa da file</button>
+      <button class="btn" id="docDico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg> DiCo</button>
+      <button class="btn" id="docNewRap"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Nuovo rapportino</button>
+      <button class="btn" id="docImport"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg> Importa da file</button>
       <button class="btn primary" id="docNew">+ Nuovo documento</button>
     </div>
     <div class="card" id="docEditor" style="display:none">
@@ -756,7 +801,7 @@ body:not(.in-ha) .haonly{display:none!important}
         <div class="items" id="rItems"></div>
         <button class="btn small" type="button" id="rAddItem">+ aggiungi materiale</button>
         <h3 style="font-size:14px;margin:18px 0 8px">Foto</h3>
-        <label class="btn" style="display:inline-block">📷 Scatta o scegli foto
+        <label class="btn" style="display:inline-block"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Scatta o scegli foto
           <input type="file" id="rPhotos" accept="image/*" multiple style="display:none"></label>
         <div class="thumbs" id="rThumbs"></div>
         <div id="rMsg" style="margin-top:12px"></div>
@@ -804,7 +849,7 @@ body:not(.in-ha) .haonly{display:none!important}
     <div id="memoMsg"></div>
     <div class="card">
       <div class="body">
-        <div class="memo-seg" id="memoGrp"><button data-g="cantiere" class="on">🔨 Cantiere</button><button data-g="ufficio">🗂️ Ufficio</button></div>
+        <div class="memo-seg" id="memoGrp"><button data-g="cantiere" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg> Cantiere</button><button data-g="ufficio"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg> Ufficio</button></div>
         <div class="chips hidden" id="memoCats" style="margin-top:10px"></div>
         <div class="memo-add" style="margin-top:10px">
           <input id="memoText" placeholder="Es. Luigi – LED" enterkeyhint="done" autocomplete="off">
@@ -816,8 +861,8 @@ body:not(.in-ha) .haonly{display:none!important}
         </div>
       </div>
     </div>
-    <div class="card"><h2>🔨 Cantiere <span class="count" id="memoCntC"></span></h2><div id="memoListC"></div></div>
-    <div class="card"><h2>🗂️ Ufficio <span class="count" id="memoCntU"></span></h2><div id="memoListU"></div></div>
+    <div class="card"><h2><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg> Cantiere <span class="count" id="memoCntC"></span></h2><div id="memoListC"></div></div>
+    <div class="card"><h2><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg> Ufficio <span class="count" id="memoCntU"></span></h2><div id="memoListU"></div></div>
     <div class="card hidden" id="memoDoneCard"><h2>Fatti <span class="count" id="memoCntD"></span><span class="spacer"></span>
       <button class="btn small" id="memoToggleDone">Mostra</button> <button class="btn small danger" id="memoClear">Svuota</button></h2><div id="memoListD" class="hidden"></div></div>
   </section>
@@ -825,7 +870,7 @@ body:not(.in-ha) .haonly{display:none!important}
   <section id="tab-dico" class="hidden">
     <div id="dicoMsg"></div>
     <div class="bar"><button class="btn" id="dicoBack">‹ Indietro</button><h2 style="margin:0;font-size:19px">Dichiarazioni di conformità</h2><span class="spacer"></span>
-      <button class="btn" id="dicoFirma">✒️ Timbro e firma</button>
+      <button class="btn" id="dicoFirma"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Timbro e firma</button>
       <button class="btn primary" id="dicoNew">+ Nuova DiCo</button></div>
     <div id="dicoListBox">
       <input type="search" id="dicoQ" placeholder="Cerca per committente, via, sub…" style="width:100%;font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
@@ -837,7 +882,8 @@ body:not(.in-ha) .haonly{display:none!important}
   <section id="tab-cant" class="hidden">
     <div id="cantMsg"></div>
     <div id="cantListBox">
-      <div class="bar"><h2 style="margin:0;font-size:22px">Cantieri</h2><div class="chips" id="cantFilt" style="margin-left:8px"></div><span class="spacer"></span><button class="btn primary" id="cantNew">+ Nuovo cantiere</button></div>
+      <div class="bar"><h2 style="margin:0;font-size:22px">Cantieri</h2><span class="spacer"></span><button class="btn primary" id="cantNew">+ Nuovo cantiere</button></div>
+      <div class="chips" id="cantFilt" style="margin:0 0 14px"></div>
       <div id="cantList"><div class="loading">Carico…</div></div>
     </div>
     <div id="cantCard" class="hidden"></div>
@@ -1053,7 +1099,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 54;
+const APP_VERSION = 55;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1065,6 +1111,7 @@ const $ = s => document.querySelector(s);
   window.addEventListener("error", e => report(e.message, (e.filename || "").split("/").pop() + ":" + (e.lineno || "")));
   window.addEventListener("unhandledrejection", e => { const r = e.reason; if (r && r.constructor && r.constructor.name === "ApiError") return; report(r && (r.message || r), "promise"); });
 })();
+const ICO = {"cant": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg>`, "uff": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`, "pin": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>`, "clip": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>`, "bolt": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>`, "cam": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`, "imp": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>`, "pen": `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`};
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const EUR = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
 const eur = n => EUR.format(Number(n) || 0);
@@ -1172,8 +1219,14 @@ try { window.top.addEventListener("resize", fitNav); if (window.top.visualViewpo
 [300, 1000, 2500, 5000].forEach(ms => setTimeout(fitNav, ms));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { fitNav(); setTimeout(fitNav, 500); } });
 $("#navMore").onclick = () => {
-  const items = [...document.querySelectorAll("#nav button.more")].filter(b => !b.classList.contains("haonly") || document.body.classList.contains("in-ha"));
-  const close = sheet("Altre sezioni", `<div class="more-grid">${items.map(b => b.classList.contains("goCasa") ? `<button type="button" data-mc="1">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : b.dataset.href ? `<button type="button" data-mh="${esc(b.dataset.href)}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : `<button type="button" data-mt="${b.dataset.tab}" class="${b.classList.contains("on") ? "on" : ""}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>`).join("")}</div>`, [{label:"Chiudi"}]);
+  const groups = []; let g = null;
+  for (const el of document.querySelectorAll("#nav > *")) {
+    if (el.classList.contains("ngrp")) { g = {t: el.textContent, items: []}; groups.push(g); continue; }
+    if (el.classList.contains("nfill")) { g = {t: "Altro", items: []}; groups.push(g); continue; }
+    if (el.tagName === "BUTTON" && el.classList.contains("more") && (!el.classList.contains("haonly") || document.body.classList.contains("in-ha")) && g) g.items.push(el);
+  }
+  const cell = b => b.classList.contains("goCasa") ? `<button type="button" data-mc="1">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : b.dataset.href ? `<button type="button" data-mh="${esc(b.dataset.href)}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>` : `<button type="button" data-mt="${b.dataset.tab}" class="${b.classList.contains("on") ? "on" : ""}">${b.querySelector(".ni").outerHTML}<span>${esc(b.querySelector(".nl").textContent)}</span></button>`;
+  const close = sheet("Altre sezioni", groups.filter(x => x.items.length).map(x => `<div class="more-t">${esc(x.t)}</div><div class="more-grid">${x.items.map(cell).join("")}</div>`).join(""), [{label:"Chiudi"}]);
   $("#shBody").onclick = e => { if (e.target.closest("[data-mc]")) { close(); goCasa(); return; } const h = e.target.closest("[data-mh]"); if (h) { window.open(h.dataset.mh, "_blank", "noopener"); return; }
     const x = e.target.closest("[data-mt]"); if (x) { close(); setTab(x.dataset.mt); } };
 };
@@ -1592,9 +1645,9 @@ async function renderStato(){
   try {
     const st = await (await fetch("api/stato", {cache: "no-store"})).json(); ST.last = st;
     const bad = st.dati.filter(d => d.stato === "rovinato");
-    const rows = st.dati.map(d => `<tr><td>${esc(d.nome)}</td><td>${d.stato === "ok" ? "✅" : d.stato === "vuoto" ? "–" : "⚠️ rovinato"}</td><td class="muted">${d.n != null ? d.n : d.modificato ? fmtWhen(d.modificato) : ""}</td></tr>`).join("");
+    const rows = st.dati.map(d => `<tr><td>${esc(d.nome)}</td><td>${d.stato === "ok" ? '<i class="dot g"></i>' : d.stato === "vuoto" ? "–" : '<i class="dot r"></i> rovinato'}</td><td class="muted">${d.n != null ? d.n : d.modificato ? fmtWhen(d.modificato) : ""}</td></tr>`).join("");
     const errs = st.errori.length ? `<details style="margin-top:10px"><summary>${st.errori.length} avvis${st.errori.length === 1 ? "o" : "i"} recenti</summary><div style="font-size:13px;margin-top:6px">${st.errori.map(e => `<div>${esc(e)}</div>`).join("")}</div></details>` : `<p style="margin:10px 0 0">Nessun errore recente.</p>`;
-    $("#statoBody").innerHTML = `<p style="margin:0 0 8px">${st.controlli_ok ? "🟢" : "🔴"} Versione <b>${st.version}</b>, accesa dal ${fmtWhen(st.started)}. ${st.controlli_ok ? "Controlli automatici (posta, casella, avvisi) attivi." : "<b>I controlli automatici sono fermi</b>: riavvia Quadro."}</p>
+    $("#statoBody").innerHTML = `<p style="margin:0 0 8px"><i class="dot ${st.controlli_ok ? "g" : "r"}"></i> Versione <b>${st.version}</b>, accesa dal ${fmtWhen(st.started)}. ${st.controlli_ok ? "Controlli automatici (posta, casella, avvisi) attivi." : "<b>I controlli automatici sono fermi</b>: riavvia Quadro."}</p>
       ${bad.length ? `<div class="msg err">Un file era rovinato: Quadro ha usato la copia di riserva.</div>` : ""}
       <table style="width:100%;font-size:14px"><tbody>${rows}</tbody></table>
       <p class="muted" style="margin:10px 0 0">Copie giornaliere dei dati: ${st.copie.length} (ultime 30 giornate)${st.spazio_libero_mb != null ? ` · spazio libero ${(st.spazio_libero_mb/1024).toFixed(1)} GB` : ""}.</p>${errs}`;
@@ -1845,7 +1898,7 @@ function docStatus(d){
     const pl = d.payments_list, paid = pl.filter(p => p.status === "paid").length, rev = pl.filter(p => p.status === "reversed").length;
     out.push(rev === pl.length ? `<span class="tag">stornata</span>` : paid + rev === pl.length ? `<span class="tag ok">incassata</span>` : `<span class="tag">scad. ${dIt((pl.find(p => !["paid","reversed"].includes(p.status)) || {}).due_date)}</span>`);
   }
-  if (d.attachment_url) out.push(`<span class="tag">📎</span>`);
+  if (d.attachment_url) out.push(`<span class="tag">${ICO.clip}</span>`);
   return out.join(" ");
 }
 S.docPeriod = "m";
@@ -2511,7 +2564,7 @@ async function renderMail(force){
 function drawMailList(){
   const sent = S.mail.folder === "sent", cur = S.mail.cur && S.mail.cur.folder === S.mail.folder ? S.mail.cur.uid : null;
   $("#mailList").innerHTML = S.mail.rows.map(m => `<button class="mrow ${m.seen || sent ? "" : "new"} ${cur === m.uid ? "on" : ""}" data-uid="${m.uid}">
-    <div class="l1"><span class="mfrom">${esc(sent ? "A: " + mailName(m.to) : mailName(m.from))}</span>${m.attach ? "📎" : ""}${m.flagged ? '<span style="color:var(--brand)">★</span>' : ""}<span class="dt">${esc(mailDate(m.date))}</span></div>
+    <div class="l1"><span class="mfrom">${esc(sent ? "A: " + mailName(m.to) : mailName(m.from))}</span>${m.attach ? ICO.clip : ""}${m.flagged ? '<span style="color:var(--brand)">★</span>' : ""}<span class="dt">${esc(mailDate(m.date))}</span></div>
     <div class="sub">${m.answered ? "↩︎ " : ""}${esc(m.subject)}</div></button>`).join("")
     || `<div class="empty">${S.mail.q ? "Nessuna mail trovata." : "Nessuna mail."}</div>`;
   $("#mailMore").classList.toggle("hidden", !S.mail.more);
@@ -2565,7 +2618,7 @@ function drawMail(){
         ${inbox ? `<button class="btn small" data-a="unread">Da leggere</button>` : ""}
         <button class="btn small danger" data-a="trash">Elimina</button>
       </div></div>
-    ${m.attachments.length ? `<div class="atts" style="padding-top:12px">${m.attachments.map(a => `<a href="${attUrl(m, a.i)}" data-i="${a.i}">📎 <span>${esc(a.name)}</span> <small class="muted">${fmtSize(a.size)}</small></a>`).join("")}</div>` : ""}
+    ${m.attachments.length ? `<div class="atts" style="padding-top:12px">${m.attachments.map(a => `<a href="${attUrl(m, a.i)}" data-i="${a.i}">${ICO.clip} <span>${esc(a.name)}</span> <small class="muted">${fmtSize(a.size)}</small></a>`).join("")}</div>` : ""}
     ${hasRemote && !S.mail.showImg ? `<div class="msg info" style="margin:12px 16px 0;font-size:13px">Immagini esterne bloccate per sicurezza. <a href="#" id="mImgs">Mostrale</a></div>` : ""}
     <div class="mb">${m.html ? `<iframe id="mFrame" title="Testo della mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>` : `<pre>${linkify(esc(m.text || "(nessun testo)"))}</pre>`}</div>`;
   if (m.html) {
@@ -2842,7 +2895,7 @@ async function dicoOpen(id){
 
 // ----- home: la giornata -----
 function memoRowHome(x){
-  return memoRow(x).replace('<div class="tx">', `<div class="tx"><span class="muted" style="font-size:13px">${x.group === "ufficio" ? "🗂️" : "🔨"}</span> `);
+  return memoRow(x).replace('<div class="tx">', `<div class="tx"><span class="muted" style="font-size:13px">${x.group === "ufficio" ? ICO.uff : ICO.cant}</span> `);
 }
 const nScad = n => n === 1 ? "1 scadenza" : `${n} scadenze`;
 function led(id, c){ const e = $(id); e.className = "led" + (c ? " " + c : ""); }
@@ -2921,7 +2974,8 @@ async function renderToday(force){
   })().catch(e => { $("#hMail").innerHTML = `<div class="empty">Posta non raggiungibile: ${esc(e.message)}</div>`; led("#ledMail", "r"); }));
   await Promise.all(jobs);
 }
-$("#hReload").onclick = () => { S.accounts = []; refresh(true); };
+let _homeT = Date.now();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.tab === "home" && Date.now() - _homeT > 60000) { _homeT = Date.now(); refresh(true).catch(() => {}); } });
 $("#tab-home").addEventListener("change", e => memoToggle(e, renderToday));
 $("#tab-home").addEventListener("click", async e => {
   const go = e.target.closest("[data-go]"); if (go) return setTab(go.dataset.go);
@@ -2966,7 +3020,7 @@ function agDayLabel(d){
 }
 function agRow(x, past){
   return `<div class="ag-row${past ? " past" : ""}" data-ag="${esc(x.id)}"><div class="hr">${x.time ? esc(x.time) : "—"}</div>
-    <div class="tx">${esc(x.text)}${x.place ? `<div class="muted" style="font-size:13.5px">📍 ${esc(x.place)}</div>` : ""}${x.note ? `<div class="muted" style="font-size:13px">${esc(x.note)}</div>` : ""}</div></div>`;
+    <div class="tx">${esc(x.text)}${x.place ? `<div class="muted" style="font-size:13.5px">${ICO.pin} ${esc(x.place)}</div>` : ""}${x.note ? `<div class="muted" style="font-size:13px">${esc(x.note)}</div>` : ""}</div></div>`;
 }
 async function renderAg(force){
   if (!A.items || force) await agLoad();
@@ -3103,7 +3157,7 @@ $("#tab-memo").addEventListener("click", e => {
 function memoEdit(x){
   sheet("Promemoria", `<div class="grid">
       <label class="f wide">Cosa <input id="meText" value="${esc(x.text)}"></label>
-      <label class="f">Dove <select id="meGrp"><option value="cantiere">🔨 Cantiere</option><option value="ufficio">🗂️ Ufficio</option></select></label>
+      <label class="f">Dove <select id="meGrp"><option value="cantiere">Cantiere</option><option value="ufficio">Ufficio</option></select></label>
       <label class="f">Tipo <select id="meCat"><option value="">—</option>${MEMO_CATS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
       <label class="f">Per il giorno <input type="date" id="meDate" value="${esc(x.date || "")}"></label></div>`, [
     {label: "Salva", cls: "primary", fn: async () => {
@@ -3427,10 +3481,11 @@ async function renderCant(force){
   const counts = {}; for (const c of S.cant.items) counts[c.stato] = (counts[c.stato] || 0) + 1;
   $("#cantFilt").innerHTML = [["in_corso","In corso"],["attesa","In attesa"],["finito","Finiti"],["tutti","Tutti"]].map(([k, l]) => `<button class="chip ${S.cant.filt === k ? "on" : ""}" data-cf="${k}">${l}${k !== "tutti" && counts[k] ? " · " + counts[k] : ""}</button>`).join("");
   const list = S.cant.items.filter(c => S.cant.filt === "tutti" || c.stato === S.cant.filt).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
-  $("#cantList").innerHTML = list.length ? `<div class="clist">${list.map(c => `<button type="button" data-cid="${esc(c.id)}">
+  const lastWork = c => { const d = (c.ore || []).map(o => o.data || "").sort().pop() || ""; return d ? "ultimo lavoro " + dIt(d) : c.inizio ? "dal " + dIt(c.inizio) : ""; };
+  $("#cantList").innerHTML = list.length ? `<div class="clist">${list.map(c => `<button type="button" class="st-${c.stato}" data-cid="${esc(c.id)}">
       <span style="display:flex;gap:8px;align-items:center"><b style="font-size:16px;flex:1">${esc(c.nome)}</b><span class="cst ${c.stato}">${CANT_ST[c.stato]}</span></span>
       <span class="muted" style="font-size:13.5px">${esc([c.cliente, c.luogo].filter(Boolean).join(" · ") || "—")}</span>
-      <span style="font-size:13px;color:var(--muted)">${cantOre(c)} h · ${(c.foto || []).length} foto · ${(c.materiale || []).filter(m => !m.fatto).length} materiali da portare</span></button>`).join("")}</div>`
+      <span style="font-size:13px;color:var(--muted)">${[lastWork(c), cantOre(c) + " h", (c.foto || []).length ? (c.foto || []).length + " foto" : "", (c.materiale || []).filter(m => !m.fatto).length ? (c.materiale || []).filter(m => !m.fatto).length + " da portare" : ""].filter(Boolean).join(" · ")}</span></button>`).join("")}</div>`
     : `<div class="empty">Nessun cantiere ${S.cant.filt === "tutti" ? "" : CANT_ST[S.cant.filt].toLowerCase()}. Crea il primo con «+ Nuovo cantiere».</div>`;
 }
 document.addEventListener("click", e => {
@@ -3479,7 +3534,7 @@ async function cantShow(id){
         <div class="muted" style="margin-top:4px">${esc([c.cliente, c.luogo, c.inizio ? "dal " + da(c.inizio) : ""].filter(Boolean).join(" · "))}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="display:inline-flex;align-items:center">+ Foto<input type="file" accept="image/*" multiple id="cnFotoIn" style="display:none"></label><button class="btn" id="cnNota">+ Nota</button><button class="btn primary" id="cnOre">+ Ore di lavoro</button></div>
     </div>
-    <div class="ck">
+    <div class="ck" id="cnKpi" title="Tocca per i dettagli">
       <div class="kpi"><small>Preventivato</small><b>${eur(prev)}</b></div>
       <div class="kpi in"><small>Fatturato</small><b>${eur(fatt)}</b><div class="muted" style="font-size:12.5px">incassato ${eur(inc)}</div></div>
       <div class="kpi"><small>Ore di lavoro</small><b>${ore} h</b><div class="muted" style="font-size:12.5px">${rate ? "costo " + eur(r2(ore * rate)) + " a " + eur(rate) + "/h" : "imposta il costo orario in Impostazioni"}</div></div>
@@ -3509,6 +3564,7 @@ async function cantShow(id){
       </section>
     </div></div>`;
   $("#cnBack").onclick = () => { S.cant.cur = null; renderCant(); };
+  $("#cnKpi").onclick = () => $("#cnKpi").classList.toggle("open");
   $("#cnEdit").onclick = () => cantEditHead(c);
   const redraw = () => cantShow(c.id).catch(err => toast(err.message, true));
   $("#cnOre").onclick = () => sheet("Ore di lavoro", `<div class="grid big"><label class="f">Giorno <input type="date" id="coD" value="${todayIso()}"></label><label class="f">Persone <input id="coP" inputmode="numeric" value="1"></label><label class="f">Ore a testa <input id="coO" inputmode="decimal" placeholder="8"></label><label class="f wide">Cosa avete fatto <input id="coC" placeholder="Es. tracce e tubazioni"></label></div>`,
@@ -3749,8 +3805,8 @@ async function openClient(id){
     <div class="actions-row">
       <button class="btn primary" data-newfor="quote">+ Preventivo</button>
       <button class="btn primary" data-newfor="invoice">+ Fattura</button>
-      <button class="btn" data-newfor="work_report_photo">📷 Rapportino</button>
-      <button class="btn" data-newfor="dico">📋 DiCo</button>
+      <button class="btn" data-newfor="work_report_photo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Rapportino</button>
+      <button class="btn" data-newfor="dico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg> DiCo</button>
       <button class="btn" data-newfor="order">+ Ordine</button>
       <button class="btn" data-newfor="delivery_note">+ DDT</button>
     </div>`;
