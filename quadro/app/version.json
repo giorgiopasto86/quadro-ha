@@ -1,9 +1,9 @@
 {
- "version": 14,
- "notes": "Prova di aggiornamento: ora vedi l'ora dell'ultimo controllo.",
+ "version": 15,
+ "notes": "Nuova pagina Promemoria (cantiere e ufficio) e aggiornamenti pi\u00f9 rapidi.",
  "sha256": {
-  "server.py": "af3e7a6e5e84c3a1615f76edc9a067cf6149ba31808d7d719b6e2079dfb8976d",
-  "index.html": "c4c460725f060f1ee686c5af24a1de0b1b351a023cb5569de95d83e3788a7e03",
+  "server.py": "0d05d3c068529b39dbd8852f6a60982c739de2a029515c529c715e38548cfdf6",
+  "index.html": "b76f78f64e74e4fd180054b1f41d9c1f974d5e6b3731b2faa45b6f58af234ba9",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

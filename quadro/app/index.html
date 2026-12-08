@@ -96,6 +96,20 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .loading{padding:28px;text-align:center;color:var(--muted)}
 .hidden{display:none!important}
 .rate-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:6px}
+.memo-add{display:flex;gap:8px}
+.memo-add input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.memo-seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.memo-seg button{flex:1;border:0;background:none;font:inherit;font-size:15px;padding:9px 12px;cursor:pointer;color:var(--ink)}
+.memo-seg button.on{background:var(--brand);color:#fff;font-weight:600}
+.memo-row{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.memo-row:last-child{border-bottom:0}
+.memo-row input[type=checkbox]{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--green)}
+.memo-row .tx{flex:1;min-width:0;cursor:pointer;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.memo-row .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.memo-row.done .tx{text-decoration:line-through;color:var(--muted)}
+.tag.late{background:var(--bad-soft);color:var(--bad)}
+.tag.today{background:var(--warn-soft);color:var(--warn)}
+.tag.cat{background:var(--brand-soft);color:var(--brand-dark)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
 .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
@@ -234,6 +248,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
   <h1><img src="logo.png" alt="PGE Impianti Elettrici" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PGE',style:'font-size:22px;line-height:38px;color:#c4161c'}))"><span class="appname">Quadro</span></h1>
   <nav id="nav">
     <button data-tab="home" class="on">Home</button>
+    <button data-tab="memo">Promemoria<span class="badge hidden" id="memoBadge"></span></button>
     <button data-tab="mail">Posta<span class="badge hidden" id="mailBadge"></span></button>
     <button data-tab="fat">Fatturato</button>
     <button data-tab="scad">Scadenzario</button>
@@ -467,6 +482,28 @@ nav button.on .badge{background:#fff;color:var(--brand)}
   </section>
 
   <!-- DICO -->
+  <section id="tab-memo" class="hidden">
+    <div id="memoMsg"></div>
+    <div class="card">
+      <div class="body">
+        <div class="memo-seg" id="memoGrp"><button data-g="cantiere" class="on">🔨 Cantiere</button><button data-g="ufficio">🗂️ Ufficio</button></div>
+        <div class="chips hidden" id="memoCats" style="margin-top:10px"></div>
+        <div class="memo-add" style="margin-top:10px">
+          <input id="memoText" placeholder="Es. Luigi – LED" enterkeyhint="done" autocomplete="off">
+          <button class="btn primary" id="memoAdd">Aggiungi</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px" class="muted">
+          <label style="display:flex;align-items:center;gap:6px">Per il giorno <input type="date" id="memoDate" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px"></label>
+          <span class="muted">(facoltativo)</span>
+        </div>
+      </div>
+    </div>
+    <div class="card"><h2>🔨 Cantiere <span class="count" id="memoCntC"></span></h2><div id="memoListC"></div></div>
+    <div class="card"><h2>🗂️ Ufficio <span class="count" id="memoCntU"></span></h2><div id="memoListU"></div></div>
+    <div class="card hidden" id="memoDoneCard"><h2>Fatti <span class="count" id="memoCntD"></span><span class="spacer"></span>
+      <button class="btn small" id="memoToggleDone">Mostra</button> <button class="btn small danger" id="memoClear">Svuota</button></h2><div id="memoListD" class="hidden"></div></div>
+  </section>
+
   <section id="tab-dico" class="hidden">
     <div id="dicoMsg"></div>
     <div class="bar"><button class="btn" id="dicoBack">‹ Indietro</button><h2 style="margin:0;font-size:19px">Dichiarazioni di conformità</h2><span class="spacer"></span>
@@ -652,7 +689,7 @@ nav button.on .badge{background:#fff;color:var(--brand)}
 
 <script>
 "use strict";
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -737,14 +774,15 @@ function setTab(t){
   const navT = (t === "rap" || t === "dico") ? "doc" : t;
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","mail","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico"].includes(t));
+  ["home","memo","mail","fat","scad","acq","doc","cli","rap","dico","pn","set"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo"].includes(t));
   refresh();
 }
 function renderMonth(){ const [y,m] = S.month.split("-").map(Number); $("#mLabel").textContent = `${MESI[m-1]} ${y}`; }
 async function refresh(force){
   renderMonth();
   if (S.tab === "set") renderMailSettings();
+  if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
   if (S.tab === "mail") { try { await renderMail(force); } catch (e) { showMsg("#mailMsg", esc(e.message)); } return; }
   if (!S.conf.has_token || !S.conf.company_id) { if (S.tab !== "set") { setTab("set"); } else renderSettings(); return; }
@@ -1750,7 +1788,7 @@ async function start(){
     $("#logoutBtn").classList.toggle("hidden", !ss.has_password || S.onMac);
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");
-    await loadConf(); refresh(); checkUnseen();
+    await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {});
   } catch (e) { if (e.message !== "login") showMsg("#scadMsg", "Non riesco a contattare l'app."); }
 }
 function showLogin(){ $("#login").classList.add("show"); setTimeout(() => $("#loginPw").focus(), 50); }
@@ -2153,6 +2191,97 @@ async function dicoOpen(id){
     {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare la DiCo?", `<p>${esc(d.committente)} · ${esc(d.via)}. Non si può annullare.</p>`)) return true;
       await dicoApi("POST", "/delete", {id:d.id}); S.dico.list = null; toast("DiCo eliminata."); renderDico(true); }},
     {label:"Chiudi"}]);
+}
+
+// ----- promemoria -----
+const MEMO_CATS = [["contabilita","Contabilità"],["fatture","Fatture"],["preventivi","Preventivi"],["dico","DiCo"],["altro","Altro"]];
+const memoCatName = c => (MEMO_CATS.find(x => x[0] === c) || [,""])[1];
+const M = { items: null, grp: "cantiere", cat: "", showDone: false };
+async function memoLoad(){
+  const r = await fetch("api/memo", {cache: "no-store"});
+  if (r.status === 401) { showLogin(); throw new ApiError("login"); }
+  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); M.items = j.data || []; memoBadge();
+}
+async function memoSave(){
+  const r = await fetch("api/memo", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: M.items})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.error || "Non salvato", true); return; }
+  M.items = j.data; memoBadge();
+}
+function memoBadge(){
+  const n = (M.items || []).filter(x => !x.done).length;
+  $("#memoBadge").textContent = n; $("#memoBadge").classList.toggle("hidden", !n);
+}
+function memoDateTag(d){
+  if (!d) return "";
+  const t = todayIso(); const cls = d < t ? "late" : d === t ? "today" : "";
+  const lbl = d === t ? "Oggi" : d < t ? "Scaduto " + dIt(d) : dIt(d);
+  return `<span class="tag ${cls}">${lbl}</span>`;
+}
+function memoRow(x){
+  return `<div class="memo-row${x.done ? " done" : ""}" data-id="${esc(x.id)}"><input type="checkbox" ${x.done ? "checked" : ""} aria-label="Fatto">
+    <div class="tx">${esc(x.text)}${(x.cat || x.date) ? `<div class="meta">${x.cat ? `<span class="tag cat">${memoCatName(x.cat)}</span>` : ""}${memoDateTag(x.date)}</div>` : ""}</div></div>`;
+}
+const memoSort = (a, b) => (a.date || "9999") < (b.date || "9999") ? -1 : (a.date || "9999") > (b.date || "9999") ? 1 : (a.created < b.created ? -1 : 1);
+function memoDrawCats(){
+  $("#memoCats").classList.toggle("hidden", M.grp !== "ufficio");
+  $("#memoCats").innerHTML = MEMO_CATS.map(([k, l]) => `<button class="chip${M.cat === k ? " on" : ""}" data-c="${k}">${l}</button>`).join("");
+  document.querySelectorAll("#memoGrp button").forEach(b => b.classList.toggle("on", b.dataset.g === M.grp));
+  $("#memoText").placeholder = M.grp === "ufficio" ? "Es. DiCo Luca, preventivo Marco" : "Es. Luigi – LED";
+}
+async function renderMemo(force){
+  if (!M.items || force) await memoLoad();
+  memoDrawCats();
+  const open = M.items.filter(x => !x.done).sort(memoSort);
+  const done = M.items.filter(x => x.done).sort((a, b) => (b.done_at || "") < (a.done_at || "") ? -1 : 1);
+  for (const [g, box, cnt, emptyTxt] of [["cantiere","#memoListC","#memoCntC","Niente in cantiere."],["ufficio","#memoListU","#memoCntU","Niente in ufficio."]]) {
+    const rows = open.filter(x => x.group === g);
+    $(cnt).textContent = rows.length || "";
+    $(box).innerHTML = rows.length ? rows.map(memoRow).join("") : `<div class="empty">${emptyTxt}</div>`;
+  }
+  $("#memoDoneCard").classList.toggle("hidden", !done.length);
+  $("#memoCntD").textContent = done.length;
+  $("#memoListD").classList.toggle("hidden", !M.showDone);
+  $("#memoToggleDone").textContent = M.showDone ? "Nascondi" : "Mostra";
+  $("#memoListD").innerHTML = done.slice(0, 200).map(memoRow).join("");
+}
+async function memoAdd(){
+  const text = $("#memoText").value.trim(); if (!text) { $("#memoText").focus(); return; }
+  M.items.push({id: "", text, group: M.grp, cat: M.grp === "ufficio" ? M.cat : "", date: $("#memoDate").value || "", done: false, created: new Date().toISOString().slice(0,19)});
+  $("#memoText").value = ""; $("#memoDate").value = "";
+  await memoSave(); renderMemo(); $("#memoText").focus();
+}
+$("#memoAdd").onclick = () => memoAdd().catch(e => toast(e.message, true));
+$("#memoText").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); memoAdd().catch(err => toast(err.message, true)); } });
+$("#memoGrp").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) return; M.grp = b.dataset.g; if (M.grp !== "ufficio") M.cat = ""; memoDrawCats(); };
+$("#memoCats").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; M.cat = M.cat === b.dataset.c ? "" : b.dataset.c; memoDrawCats(); };
+$("#memoToggleDone").onclick = () => { M.showDone = !M.showDone; renderMemo(); };
+$("#memoClear").onclick = async () => {
+  if (!await confirmBox("Svuotare i fatti?", "<p>Le voci già fatte vengono cancellate. Non si può annullare.</p>")) return;
+  M.items = M.items.filter(x => !x.done); await memoSave(); renderMemo();
+};
+$("#tab-memo").addEventListener("change", async e => {
+  if (e.target.type !== "checkbox") return;
+  const id = e.target.closest("[data-id]").dataset.id; const x = M.items.find(i => i.id === id); if (!x) return;
+  x.done = e.target.checked; x.done_at = x.done ? new Date().toISOString().slice(0,19) : "";
+  await memoSave(); setTimeout(renderMemo, 250);
+});
+$("#tab-memo").addEventListener("click", e => {
+  const tx = e.target.closest(".tx"); if (!tx) return;
+  const x = M.items.find(i => i.id === tx.closest("[data-id]").dataset.id); if (x) memoEdit(x);
+});
+function memoEdit(x){
+  sheet("Promemoria", `<div class="grid">
+      <label class="f wide">Cosa <input id="meText" value="${esc(x.text)}"></label>
+      <label class="f">Dove <select id="meGrp"><option value="cantiere">🔨 Cantiere</option><option value="ufficio">🗂️ Ufficio</option></select></label>
+      <label class="f">Tipo <select id="meCat"><option value="">—</option>${MEMO_CATS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+      <label class="f">Per il giorno <input type="date" id="meDate" value="${esc(x.date || "")}"></label></div>`, [
+    {label: "Salva", cls: "primary", fn: async () => {
+      const t = $("#meText").value.trim(); if (!t) { toast("Scrivi cosa devi fare.", true); return true; }
+      Object.assign(x, {text: t, group: $("#meGrp").value, cat: $("#meGrp").value === "ufficio" ? $("#meCat").value : "", date: $("#meDate").value || ""});
+      await memoSave(); renderMemo(); }},
+    {label: "Elimina", cls: "danger", fn: async () => { M.items = M.items.filter(i => i !== x); await memoSave(); renderMemo(); }},
+    {label: "Chiudi"}]);
+  $("#meGrp").value = x.group; $("#meCat").value = x.cat || "";
 }
 // ----- compilatore -----
 function dicoEdit(d){

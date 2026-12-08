@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 14
+VERSION = 15
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -289,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.mail_get_route(path)
         if path == "/api/update":
             return self.send_json(200, update_check(force="force" in (urlsplit(self.path).query or "")))
+        if path == "/api/memo":
+            return self.send_json(200, {"data": memo_load()})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
         if path == "/api/dico-firma":
@@ -317,6 +319,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "login", "login": True})
         if path == "/api/config":
             return self.set_config()
+        if path == "/api/memo":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                return self.send_json(200, {"data": memo_save(data.get("items"))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e) or "dati non validi"})
         if path == "/api/update":
             try:
                 v = update_apply()
@@ -1301,6 +1309,52 @@ def dico_save(d):
     return d
 
 
+# ---- promemoria ----------------------------------------------------------
+MEMO_FILE = os.path.join(CONF_DIR, "promemoria.json")
+MEMO_GROUPS = ("cantiere", "ufficio")
+MEMO_CATS = ("", "contabilita", "fatture", "preventivi", "dico", "altro")
+
+
+def memo_load():
+    try:
+        with open(MEMO_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def memo_save(items):
+    if not isinstance(items, list) or len(items) > 3000:
+        raise ValueError("elenco non valido")
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            raise ValueError("voce non valida")
+        text = str(it.get("text") or "").strip()[:400]
+        if not text:
+            continue
+        iid = str(it.get("id") or "")
+        if not re.fullmatch(r"[a-z0-9]{6,40}", iid):
+            iid = secrets.token_hex(6)
+        date_s = str(it.get("date") or "")
+        if date_s and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_s):
+            date_s = ""
+        out.append({"id": iid, "text": text,
+                    "group": it.get("group") if it.get("group") in MEMO_GROUPS else "cantiere",
+                    "cat": it.get("cat") if it.get("cat") in MEMO_CATS else "",
+                    "date": date_s, "done": bool(it.get("done")),
+                    "created": str(it.get("created") or datetime.now().isoformat(timespec="seconds"))[:19],
+                    "done_at": str(it.get("done_at") or "")[:19]})
+    with LOCK:
+        os.makedirs(CONF_DIR, exist_ok=True)
+        tmp = MEMO_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+        os.replace(tmp, MEMO_FILE)
+    return out
+
+
 def notifier_loop():
     last_sdi = 0.0
     last_mail = 0.0
@@ -1372,8 +1426,27 @@ UPDATE_FILES = ("server.py", "index.html", "manifest.json", "icon.png", "logo.pn
 _upd = {"t": 0, "info": None}
 
 
-def update_fetch(name):
-    req = urllib.request.Request(UPDATE_URL + "/app/" + name + "?t=" + str(int(time.time())),
+UPDATE_REPO = os.environ.get("PGE_UPDATE_REPO", "giorgiopasto86/quadro-ha")
+
+
+def update_base():
+    """Indirizzo dei file all'ultima modifica (per commit: niente copie vecchie in cache)."""
+    if os.environ.get("PGE_UPDATE_URL"):
+        return UPDATE_URL
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/commits/main",
+                                     headers={"User-Agent": "Quadro", "Accept": "application/vnd.github.sha"})
+        with urllib.request.urlopen(req, timeout=20, context=ssl_context()) as r:
+            sha = r.read().decode().strip()
+        if re.fullmatch(r"[0-9a-f]{40}", sha):
+            return f"https://raw.githubusercontent.com/{UPDATE_REPO}/{sha}/quadro"
+    except Exception:
+        pass
+    return UPDATE_URL
+
+
+def update_fetch(name, base=None):
+    req = urllib.request.Request((base or UPDATE_URL) + "/app/" + name,
                                  headers={"User-Agent": "Quadro", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as r:
         return r.read()
@@ -1384,7 +1457,7 @@ def update_check(force=False):
         return {"available": False, "current": VERSION, "error": "aggiornamenti solo su Home Assistant"}
     if force or time.time() - _upd["t"] > 6 * 3600 or not _upd["info"]:
         try:
-            info = json.loads(update_fetch("version.json").decode())
+            info = json.loads(update_fetch("version.json", update_base()).decode())
             _upd["info"] = info
             _upd["err"] = None
         except Exception as e:
@@ -1399,7 +1472,8 @@ def update_check(force=False):
 def update_apply():
     if not ADDON:
         raise ValueError("aggiornamenti solo su Home Assistant")
-    info = json.loads(update_fetch("version.json").decode())
+    base = update_base()
+    info = json.loads(update_fetch("version.json", base).decode())
     latest = int(info.get("version") or 0)
     if latest <= VERSION:
         raise ValueError("sei già all'ultima versione")
@@ -1411,7 +1485,7 @@ def update_apply():
     else:
         os.makedirs(tmp)
     for name in UPDATE_FILES:
-        data = update_fetch(name)
+        data = update_fetch(name, base)
         if hashlib.sha256(data).hexdigest() != hashes.get(name):
             raise ValueError(f"file {name} non integro, aggiornamento annullato")
         with open(os.path.join(tmp, name), "wb") as f:
