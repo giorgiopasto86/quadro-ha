@@ -1,9 +1,9 @@
 {
- "version": 59,
- "notes": "Nuova sezione Da fatturare (contabilit\u00e0 aperte): lavori fatti in attesa di fattura, in Home e nel menu Soldi; dalla voce si crea la fattura e viene tolta da sola",
+ "version": 60,
+ "notes": "Tasto \u00abDa fatturare\u00bb su rapportini, ordini cliente e DDT; la fattura fatta dal documento lo toglie da solo dall'elenco",
  "sha256": {
-  "server.py": "e6d348b34ec16f1aaa669f744361e03406e494b2c43d4ba365aec9e40adc383a",
-  "index.html": "ee05594ec7be8f80ad4bd78bfd7239c4cc4bcfe4c987ee489c9a5b3218a7e9d2",
+  "server.py": "e376638ec1443c1cba884541bf0f4b63df04ead05ab37cfa2d9878b84f4ed81d",
+  "index.html": "f4b87fe9d96c13fbfc450fd851daeb6fe04a213ca758f256dae00771d20ff7f4",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

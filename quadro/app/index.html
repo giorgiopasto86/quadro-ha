@@ -1165,7 +1165,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 59;
+const APP_VERSION = 60;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2057,6 +2057,7 @@ async function openDoc(id){
     const r = (await api("GET", `${C()}/issued_documents/${d.id}/e_invoice/error_reason`)).data || {};
     toast(`SdI: ${r.reason || "nessun motivo indicato"}${r.code ? " (" + r.code + ")" : ""}`, true); return true; }});
   if (["quote","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Trasforma in fattura", fn: () => transformDoc(d)});
+  if (["order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Da fatturare", cls:"primary", fn: () => aprFromDoc(d)});
   if (["quote","proforma","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Elimina", cls:"danger", fn: () => deleteDoc(d)});
   btns.push({label:"Chiudi", cls:""});
   sheet(`${t.one} ${d.number ?? ""}${d.numeration || ""}`, html, btns);
@@ -2141,14 +2142,15 @@ async function sendSdi(d){
   if (S.tab === "doc") renderDocs().catch(() => {});
   return true;
 }
-async function transformDoc(d){
+async function transformDoc(d, aprIds){
+  if (!aprIds) { try { if (!P.items) await aprLoad(); aprIds = P.items.filter(x => x.doc_id === d.id && !x.fatturata).map(x => x.id); } catch (e) {} }
   const j = await api("GET", `${C()}/issued_documents/transform?original_document_id=${d.id}&new_type=invoice`);
   const draft = j.data || {};
   $("#sheet").classList.remove("show");
   if (S.tab !== "doc") { S.docType = "invoice"; setTab("doc"); }
   S.editDoc = null;
   await openEditor({ ...draft, type:"invoice", date: todayIso(), entity: draft.entity || d.entity, items_list: draft.items_list || d.items_list,
-    visible_subject: draft.visible_subject || d.visible_subject, notes: draft.notes ?? d.notes }, `Fattura da ${DT(d.type).one.toLowerCase()} n. ${d.number}`).catch(e => toast(e.message, true));
+    visible_subject: draft.visible_subject || d.visible_subject, notes: draft.notes ?? d.notes, _apr: aprIds && aprIds.length ? aprIds : null }, `Fattura da ${DT(d.type).one.toLowerCase()} n. ${d.number}`).catch(e => toast(e.message, true));
   return true;
 }
 
@@ -3275,12 +3277,33 @@ function aprVatId(iva){
 async function aprInvoice(list){
   if (!S.conf.has_token) throw new ApiError("Collega Fatture in Cloud in Impostazioni.");
   await loadRef();
+  if (list.length === 1 && list[0].doc_id) {
+    try { const d = (await api("GET", `${C()}/issued_documents/${list[0].doc_id}?fieldset=detailed`)).data; if (d) { $("#sheet").classList.remove("show"); return transformDoc(d, [list[0].id]); } }
+    catch (e) { if (e.status !== 404) throw e; }
+  }
   const x0 = list[0], c = (x0.client_id && (S.ref.clients || []).find(k => k.id === x0.client_id)) || findByName(S.ref.clients || [], x0.cliente);
   const items = list.map(x => ({name: x.lavoro || "Lavori eseguiti", description: `Intervento del ${dIt(x.data)}`, qty: 1, net_price: x.importo, vat: {id: aprVatId(x.iva)}}));
   S.docType = "invoice"; setTab("doc");
   setTimeout(() => openEditor({type: "invoice", entity: c ? {id: c.id, name: c.name} : {name: x0.cliente}, items_list: items, _apr: list.map(x => x.id)}, "Nuova fattura · da fatturare", null)
     .then(() => { if (!c) toast(`«${x0.cliente}» non è nei clienti di Fatture in Cloud: sceglilo dalla lista o crealo con «+ Nuovo».`, true); })
     .catch(err => toast(err.message, true)), 400);
+}
+async function aprFromDoc(d){
+  if (!P.items) await aprLoad();
+  await loadRef().catch(() => {});
+  const t = DT(d.type), num = `${d.number ?? ""}${d.numeration || ""}`;
+  if (P.items.some(x => x.doc_id === d.id && !x.fatturata)) { toast(`${t.one} n. ${num} è già in «Da fatturare».`); return true; }
+  const vids = [...new Set((d.items_list || []).filter(i => i.vat && (i.qty || i.net_price)).map(i => i.vat.id))];
+  let iva = "22";
+  if (vids.length === 1) { const v = vids[0], vv = vatOf(v);
+    iva = v === S.conf.vat_sub ? "sub" : v === S.conf.vat_fin ? "fin" : vv && [22,10,4].includes(Number(vv.value)) ? String(Number(vv.value)) : "22"; }
+  const x = {id: "", cliente: (d.entity && d.entity.name) || "", client_id: (d.entity && d.entity.id) || null,
+    lavoro: `${t.one} n. ${num}${d.visible_subject ? " – " + d.visible_subject : ""}`, data: d.date || todayIso(), importo: r2(d.amount_net || 0), iva,
+    doc_id: d.id, doc_type: d.type, doc_num: num, fatturata: false, created: new Date().toISOString().slice(0,19)};
+  P.items.push(x); await aprSave();
+  const y = P.items.find(i => i.doc_id === d.id && !i.fatturata) || x;
+  if (!x.importo) { aprEdit(y); toast("Messo in «Da fatturare»: scrivi l'importo.", false); return true; }
+  toast(`Messo in «Da fatturare»: ${x.cliente} · ${eurA(x.importo)} + IVA.`);
 }
 function aprOpen(x){
   const same = aprOpenList().filter(i => i.cliente.toLowerCase() === x.cliente.toLowerCase());

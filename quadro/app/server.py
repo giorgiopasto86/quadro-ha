@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 59
+VERSION = 60
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -2217,6 +2217,8 @@ def aperta_clean(it):
     return {"id": iid, "cliente": cliente, "client_id": int(cid) if str(cid or "").isdigit() else None,
             "lavoro": str(it.get("lavoro") or "").strip()[:400], "data": d,
             "importo": _num(it.get("importo")), "iva": iva, "note": str(it.get("note") or "").strip()[:600],
+            "doc_id": int(it["doc_id"]) if str(it.get("doc_id") or "").isdigit() else None,
+            "doc_type": str(it.get("doc_type") or "")[:20], "doc_num": str(it.get("doc_num") or "")[:40],
             "fatturata": bool(it.get("fatturata")), "fattura": str(it.get("fattura") or "")[:60],
             "fatt_at": str(it.get("fatt_at") or "")[:19],
             "created": str(it.get("created") or datetime.now().isoformat(timespec="seconds"))[:19]}
