@@ -1,9 +1,9 @@
 {
- "version": 63,
- "notes": "Cassa e Home: la fattura appena fatta compare subito tra i soldi da incassare (prima restava la copia vecchia finch\u00e9 non premevi Aggiorna)",
+ "version": 64,
+ "notes": "Fattura elettronica: appena salvata Quadro propone subito \u00abInvia allo SdI\u00bb; nella scheda della fattura il tasto \u00e8 il primo",
  "sha256": {
-  "server.py": "65e6046027b66dbf6a1059e5e383e011a0aa8db540217f30787b5ac0285802a1",
-  "index.html": "1f3e548d5c7ead4f3f9ce24d3fe4621d21b29a0f9f0c9336f43110f48daa891f",
+  "server.py": "73b9b136650fb171a1764775e0bce91b98165b2fc935e01dd5c17c0edd010ef6",
+  "index.html": "4089569c6ef2ac7ae0e81541ce15356d27cc39bd8f1e7ac3a5365ab06a551522",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

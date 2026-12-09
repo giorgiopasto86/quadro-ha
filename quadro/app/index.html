@@ -1168,7 +1168,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 63;
+const APP_VERSION = 64;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2053,7 +2053,7 @@ async function openDoc(id){
     await openEditor(d, `Modifica ${t.one.toLowerCase()} n. ${d.number ?? ""}${d.numeration || ""}`, d).catch(e => toast(e.message, true));
     return true; }});
   const canSdi = (d.type === "invoice" || d.type === "credit_note") && d.e_invoice && ["not_sent","missing","error","discarded","rejected","attempt", undefined, null, ""].includes(d.ei_status);
-  if (canSdi) btns.push({label:"Invia allo SdI", cls:"primary", fn: () => sendSdi(d)});
+  if (canSdi) btns.unshift({label:"Invia allo SdI", cls:"primary", fn: () => sendSdi(d)});
   if (d.type === "invoice" && (d.payments_list || []).some(p => !["paid","reversed"].includes(p.status))) btns.unshift({label:"Segna incassata", cls:"green", fn: () => markCollected(d)});
   if (d.type === "invoice" && (d.payments_list || []).some(p => p.status === "paid")) btns.push({label:"Annulla incasso", fn: () => undoCollected(d)});
   if (["error","discarded","rejected","manual_rejected"].includes(d.ei_status)) btns.push({label:"Perché è scartata?", fn: async () => {
@@ -2290,7 +2290,12 @@ $("#edSave").onclick = async () => {
     S.editDoc = null; S.edPdf = null;
     $("#docEditor").style.display = "none";
     S.docType = type; if (data.date.slice(0,7) !== S.month) S.month = data.date.slice(0,7);
-    await renderDocs(); await openDoc(j.data.id);
+    const askSdi = (type === "invoice" || type === "credit_note") && data.e_invoice;
+    await renderDocs();
+    if (askSdi) {   // fattura elettronica appena salvata: propongo subito l'invio allo SdI
+      try { const d = (await api("GET", `${C()}/issued_documents/${j.data.id}?fieldset=detailed`)).data; await sendSdi(d); }
+      catch (e) { toast("Fattura salvata, ma il controllo per lo SdI non è passato: " + e.message + " — correggi con «Modifica» (spesso manca il codice SDI o la partita IVA/codice fiscale del cliente).", true); await openDoc(j.data.id); }
+    } else await openDoc(j.data.id);
   } catch (e) { showMsg("#edMsg", esc(e.message)); }
   finally { $("#edSave").disabled = false; }
 };
