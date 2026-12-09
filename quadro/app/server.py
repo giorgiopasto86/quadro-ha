@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 58
+VERSION = 59
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -417,6 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"data": memo_load()})
         if path == "/api/agenda":
             return self.send_json(200, {"data": agenda_load()})
+        if path == "/api/aperte":
+            return self.send_json(200, {"data": aperte_load()})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
         if path == "/api/cantieri":
@@ -471,6 +473,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = json.loads(self.read_body() or b"{}")
                 return self.send_json(200, {"data": memo_save(data.get("items"), data.get("base_ids"))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e) or "dati non validi"})
+        if path == "/api/aperte":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                return self.send_json(200, {"data": aperte_save(data.get("items"), data.get("base_ids"))})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e) or "dati non validi"})
         if path == "/api/client-error":
@@ -1237,6 +1245,10 @@ def inbox_import(conf, d):
         mail_send(conf, {"to": m.get("to"), "cc": m.get("cc"), "subject": m.get("subject"), "body": body})
         return {"type": "mail", "id": None, "number": "", "cliente": str(m.get("to") or ""), "net": 0, "client_created": False,
                 "subject": str(m.get("subject") or "")[:120]}
+    if isinstance(d, dict) and (isinstance(d.get("aperta"), dict) or isinstance(d.get("aperte"), list)):
+        rows = aperte_add([d["aperta"]] if isinstance(d.get("aperta"), dict) else d["aperte"])
+        return {"type": "aperta", "id": None, "number": "", "cliente": ", ".join(sorted({r["cliente"] for r in rows})),
+                "net": round(sum(r["importo"] for r in rows), 2), "client_created": False, "n": len(rows)}
     if isinstance(d, dict) and isinstance(d.get("dico_firma"), dict):
         dico_firma_save(d["dico_firma"])
         return {"type": "dico_firma", "id": None, "number": "", "cliente": "Timbro e firma DiCo", "net": 0, "client_created": False}
@@ -1325,6 +1337,8 @@ def inbox_tick(conf):
                 notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}")
             elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.")
+            elif r["type"] == "aperta":
+                notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA")
             else:
                 label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
                 notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""))
@@ -1397,7 +1411,25 @@ def daily_messages(conf):
         parts.append(f"in ritardo {ns(len(i_late))} per {euro(sum(r[1] for r in i_late))} ({who})")
     if parts:
         msgs.append(("Quadro · Da incassare", "Fatture clienti", cap("; ".join(parts)) + "."))
+    msgs += aperte_messages(today)
     return msgs
+
+
+def aperte_messages(today):
+    """Il lunedì ricorda i lavori ancora da fatturare."""
+    if today.weekday() != 0:
+        return []
+    op = [x for x in aperte_load() if not x.get("fatturata")]
+    if not op:
+        return []
+    names = []
+    for x in sorted(op, key=lambda x: x.get("data") or ""):
+        if x["cliente"] not in names:
+            names.append(x["cliente"])
+    who = ", ".join(names[:3]) + (f" e altri {len(names) - 3}" if len(names) > 3 else "")
+    n = len(op)
+    return [("Quadro · Da fatturare", "Contabilità aperte",
+             f"{n} lavor{'o' if n == 1 else 'i'} per {euro(sum(x.get('importo') or 0 for x in op))} oltre IVA ({who}).")]
 
 
 SDI_BAD = ("error", "discarded", "rejected", "manual_rejected")
@@ -2143,6 +2175,73 @@ def memo_save(items, base_ids=None):
     return out
 
 
+# ---- contabilità aperte (lavori fatti, ancora da fatturare) ------------------
+APERTE_FILE = os.path.join(CONF_DIR, "aperte.json")
+APERTE_IVA = ("22", "10", "4", "sub", "fin")
+
+
+def aperte_load():
+    return read_json(APERTE_FILE, [], list)
+
+
+def _num(v):
+    if isinstance(v, str):
+        v = v.replace("€", "").replace(" ", "")
+        if "," in v:
+            v = v.replace(".", "").replace(",", ".")
+    try:
+        return round(float(v), 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def aperta_clean(it):
+    if not isinstance(it, dict):
+        raise ValueError("voce non valida")
+    cliente = str(it.get("cliente") or "").strip()[:120]
+    if not cliente:
+        return None
+    iid = str(it.get("id") or "")
+    if not re.fullmatch(r"[a-z0-9]{6,40}", iid):
+        iid = secrets.token_hex(6)
+    d = str(it.get("data") or "")
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", d.strip())
+    if m:
+        d = f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+        d = date.today().isoformat()
+    iva = str(it.get("iva") or "22").strip().lower().replace("%", "")
+    if iva not in APERTE_IVA:
+        iva = "22"
+    cid = it.get("client_id")
+    return {"id": iid, "cliente": cliente, "client_id": int(cid) if str(cid or "").isdigit() else None,
+            "lavoro": str(it.get("lavoro") or "").strip()[:400], "data": d,
+            "importo": _num(it.get("importo")), "iva": iva, "note": str(it.get("note") or "").strip()[:600],
+            "fatturata": bool(it.get("fatturata")), "fattura": str(it.get("fattura") or "")[:60],
+            "fatt_at": str(it.get("fatt_at") or "")[:19],
+            "created": str(it.get("created") or datetime.now().isoformat(timespec="seconds"))[:19]}
+
+
+def aperte_save(items, base_ids=None):
+    if not isinstance(items, list) or len(items) > 5000:
+        raise ValueError("elenco non valido")
+    out = [x for x in (aperta_clean(it) for it in items) if x]
+    with LOCK:
+        out = merge_list(aperte_load(), out, base_ids)
+        write_json(APERTE_FILE, out)
+    return out
+
+
+def aperte_add(new):
+    """Aggiunge una o più voci (dalla casella di Claude)."""
+    rows = [x for x in (aperta_clean(dict(it, id="")) for it in new) if x]
+    if not rows:
+        raise ValueError("manca il cliente")
+    with LOCK:
+        write_json(APERTE_FILE, aperte_load() + rows)
+    return rows
+
+
 # ---- agenda appuntamenti -------------------------------------------------
 AGENDA_FILE = os.path.join(CONF_DIR, "agenda.json")
 AGENDA_LOCK = threading.Lock()
@@ -2409,7 +2508,7 @@ def update_watch():
 
 # ---- copie giornaliere dei dati (storico degli ultimi 30 giorni) -----------------
 STORICO_DIR = os.path.join(CONF_DIR, "storico")
-STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json"}
+STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json", "aperte": "aperte.json"}
 STORICO_KEEP = 30
 
 
@@ -2417,7 +2516,7 @@ def snapshot_now(tag):
     import shutil
     d = os.path.join(STORICO_DIR, tag)
     os.makedirs(d, exist_ok=True)
-    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "dico_firma.json"):
+    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "aperte.json", "dico_firma.json"):
         src = os.path.join(CONF_DIR, name)
         if os.path.exists(src) and _parse_ok(src):
             shutil.copy2(src, os.path.join(d, name))
@@ -2473,7 +2572,7 @@ def snapshot_restore(day, what):
 def data_status():
     out = []
     for label, name in (("Impostazioni", "config.json"), ("Promemoria", "promemoria.json"), ("Agenda", "agenda.json"),
-                        ("Cantieri", "cantieri.json"), ("Timbro e firma DiCo", "dico_firma.json")):
+                        ("Cantieri", "cantieri.json"), ("Da fatturare", "aperte.json"), ("Timbro e firma DiCo", "dico_firma.json")):
         fp = os.path.join(CONF_DIR, name)
         if not os.path.exists(fp):
             out.append({"nome": label, "stato": "vuoto"})

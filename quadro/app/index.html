@@ -189,6 +189,18 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .ag-row.past{opacity:.55}
 .ag-day{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#faf8f7;border-bottom:1px solid var(--line)}
 .memo-add{display:flex;gap:8px}
+.hapr{margin-bottom:16px}.hapr h2>span{display:flex;align-items:baseline;gap:8px}
+.hapr-tot{font-size:15px;font-weight:700;color:var(--brand);text-transform:none;letter-spacing:0}
+.apr-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.apr-row:last-child{border-bottom:0}
+.apr-row .w{flex:1;min-width:0}.apr-row .c{font-weight:650;font-size:16px;overflow-wrap:anywhere}
+.apr-row .l{font-size:14px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+.apr-row .a{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.apr-row .a small{display:block;font-weight:500;color:var(--muted);font-size:12.5px}
+.apr-row.done .c,.apr-row.done .a{color:var(--muted);font-weight:500}
+.apr-sum{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;padding:16px 18px}
+.apr-sum b{font-size:26px;font-variant-numeric:tabular-nums;color:var(--brand)}
+.apr-sum .muted{font-size:14px}
 .memo-add input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
 .memo-seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
 .memo-seg button{flex:1;border:0;background:none;font:inherit;font-size:15px;padding:9px 12px;cursor:pointer;color:var(--ink)}
@@ -593,6 +605,7 @@ body:not(.in-ha) .haonly{display:none!important}
     <button data-tab="memo" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="nl">Promemoria</span><span class="badge hidden" id="memoBadge"></span></button>
     <button data-tab="mail"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="nl">Posta</span><span class="badge hidden" id="mailBadge"></span></button>
     <div class="ngrp">Soldi</div>
+    <button data-tab="apr" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span class="nl">Da fatturare</span><span class="badge hidden" id="aprBadge"></span></button>
     <button data-tab="cassa" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/></svg><span class="nl">Cassa</span></button>
     <button data-tab="scad" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="nl">Scadenzario</span></button>
     <button data-tab="fat" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Fatturato</span></button>
@@ -645,6 +658,7 @@ body:not(.in-ha) .haonly{display:none!important}
       <button data-q="fatt"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span class="ql">Nuova fattura</span><span class="qs">Fattura</span></button>
       <button data-q="mail"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Mail</button>
     </nav>
+    <section class="hcard hapr" id="hAprCard"><h2><span>Da fatturare <span class="hapr-tot" id="hAprTot"></span></span><button class="hlink" data-go="apr">Tutti</button></h2><div id="hApr"><div class="loading">Carico…</div></div></section>
     <div class="hgrid">
       <section class="hcard"><h2>Agenda<button class="hlink" data-go="ag">Apri</button></h2><div id="hAg"><div class="loading">Carico…</div></div></section>
       <section class="hcard"><h2>Da fare<button class="hlink" data-go="memo">Tutti</button></h2><div id="hMemo"><div class="loading">Carico…</div></div></section>
@@ -873,6 +887,28 @@ body:not(.in-ha) .haonly{display:none!important}
     </div>
     <div class="card"><h2><span id="agDayTitle"></span><span class="spacer"></span><button class="btn small primary" id="agNew" style="font-weight:600">+ Appuntamento</button></h2><div id="agDay"></div></div>
     <div class="card"><h2>Prossimi appuntamenti</h2><div id="agNextList"></div></div>
+  </section>
+
+  <section id="tab-apr" class="hidden">
+    <div id="aprMsg"></div>
+    <div class="card apr-sum" id="aprSum"></div>
+    <div class="card"><h2>Da fatturare <span class="count" id="aprCnt"></span></h2><div id="aprList"></div></div>
+    <div class="card">
+      <h2>Nuovo lavoro da fatturare</h2>
+      <div class="body">
+        <div class="grid big">
+          <label class="f wide">Cliente <input id="aprCli" list="aprCliList" placeholder="Es. Paola Liberatori" autocomplete="off"></label>
+          <datalist id="aprCliList"></datalist>
+          <label class="f wide">Lavoro fatto <input id="aprLav" placeholder="Es. sostituzione interruttore differenziale" autocomplete="off"></label>
+          <label class="f">Importo oltre IVA (€) <input id="aprImp" inputmode="decimal" placeholder="Es. 385"></label>
+          <label class="f">IVA <select id="aprIva"><option value="22">22%</option><option value="10">10%</option><option value="4">4%</option><option value="sub">0% subappalto</option><option value="fin">0% cliente finale</option></select></label>
+          <label class="f">Giorno del lavoro <input type="date" id="aprData"></label>
+        </div>
+        <div style="margin-top:12px"><button class="btn primary" id="aprAdd">Aggiungi</button></div>
+      </div>
+    </div>
+    <div class="card hidden" id="aprDoneCard"><h2>Già fatturati <span class="count" id="aprCntD"></span><span class="spacer"></span>
+      <button class="btn small" id="aprToggleDone">Mostra</button></h2><div id="aprListD" class="hidden"></div></div>
   </section>
 
   <section id="tab-memo" class="hidden">
@@ -1129,7 +1165,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 58;
+const APP_VERSION = 59;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1225,8 +1261,8 @@ function setTab(t){
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const mb = document.querySelector(`#nav button[data-tab="${navT}"]`); $("#navMore").classList.toggle("on", !!(mb && mb.classList.contains("more")));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant"].includes(t));
+  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant","apr"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant","apr"].includes(t));
   refresh();
 }
 // Dentro Home Assistant la pagina sta in un riquadro che può essere più alto della parte visibile
@@ -1286,6 +1322,7 @@ async function refresh(force){
   if (S.tab === "home") { try { await renderToday(force); } catch (e) { toast(e.message, true); } return; }
   if (S.tab === "ag") { try { await renderAg(force); } catch (e) { showMsg("#agMsg", esc(e.message)); } return; }
   if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
+  if (S.tab === "apr") { try { await renderApr(force); } catch (e) { showMsg("#aprMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
   if (S.tab === "cant") { try { await renderCant(force); } catch (e) { showMsg("#cantMsg", esc(e.message)); } return; }
   if (S.tab === "mail") { try { await renderMail(force); } catch (e) { showMsg("#mailMsg", esc(e.message)); } return; }
@@ -1717,7 +1754,7 @@ $("#statoRestore").onclick = async () => {
   const st = ST.last || await (await fetch("api/stato", {cache: "no-store"})).json();
   if (!st.copie.length) return toast("Non ci sono ancora copie.", true);
   const close = sheet("Recupera da una copia", `<p class="muted" style="margin-top:0">Rimette l'elenco com'era quel giorno. Prima Quadro salva una copia di com'è adesso, così puoi sempre tornare indietro.</p>
-    <div class="grid"><label class="f">Cosa <select id="rsCosa"><option value="promemoria">Promemoria</option><option value="agenda">Agenda</option><option value="cantieri">Cantieri</option></select></label>
+    <div class="grid"><label class="f">Cosa <select id="rsCosa"><option value="promemoria">Promemoria</option><option value="agenda">Agenda</option><option value="cantieri">Cantieri</option><option value="aperte">Da fatturare</option></select></label>
     <label class="f">Com'era il <select id="rsGiorno">${st.copie.map(c => `<option value="${esc(c)}">${esc(c.length === 10 ? new Date(c + "T12:00").toLocaleDateString("it-IT", {weekday: "short", day: "2-digit", month: "2-digit"}) : "prima del ripristino delle " + c.slice(-6, -4) + ":" + c.slice(-4, -2) + " del " + c.slice(8, 10) + "/" + c.slice(5, 7))}</option>`).join("")}</select></label></div>`,
     [{label: "Annulla"}, {label: "Recupera", cls: "primary", fn: async () => {
       const r = await fetch("api/storico/ripristina", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({giorno: $("#rsGiorno").value, cosa: $("#rsCosa").value})});
@@ -2129,7 +2166,7 @@ async function edTypeChanged(){
   else $("#entList").innerHTML = $("#cliList").innerHTML;
 }
 async function openEditor(pre, title, editDoc){
-  S.editDoc = editDoc || null; S.edPdf = null; S.edTpl = null;
+  S.editDoc = editDoc || null; S.edPdf = null; S.edTpl = null; S.aprPending = (pre && pre._apr) || null;
   await loadRef();
   pre = pre || {};
   $("#edType").innerHTML = DOC_TYPES.map(x => `<option value="${x.t}">${x.one}</option>`).join("");
@@ -2217,6 +2254,7 @@ $("#edSave").onclick = async () => {
     }
     if (S.editDoc && !(j.data && j.data.id)) j.data = { id: S.editDoc.id };
     toast(S.editDoc ? "Modifiche salvate su Fatture in Cloud." : `${t.one} salvato su Fatture in Cloud.`);
+    if (S.aprPending && !S.editDoc && type === "invoice") { const ids = S.aprPending; S.aprPending = null; aprMarkDone(ids, `${j.data.number ?? ""}${j.data.numeration || ""}`).catch(e => toast(e.message, true)); }
     S.editDoc = null; S.edPdf = null;
     $("#docEditor").style.display = "none";
     S.docType = type; if (data.date.slice(0,7) !== S.month) S.month = data.date.slice(0,7);
@@ -2493,7 +2531,7 @@ async function start(){
     $("#logoutBtn").classList.toggle("hidden", !ss.has_password || S.onMac);
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");
-    await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {}); agLoad().catch(() => {});
+    await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {}); agLoad().catch(() => {}); aprLoad().catch(() => {});
   } catch (e) { if (e.message !== "login") showMsg("#scadMsg", "Non riesco a contattare l'app."); }
 }
 function showLogin(){ $("#login").classList.add("show"); setTimeout(() => $("#loginPw").focus(), 50); }
@@ -2783,7 +2821,7 @@ function renderInbox(log){
   $("#ibOn").checked = c.inbox_on !== false;
   const show = l => { $("#ibLog").innerHTML = (l || []).length ? `<div style="font-weight:600;margin-bottom:6px">Ultimi file</div><table><tbody>${l.slice(0, 10).map(x => `<tr>
       <td style="width:120px">${esc(dIt(x.when.slice(0,10)))} ${esc(x.when.slice(11,16))}</td>
-      <td>${x.ok && x.type === "ha" ? `<b>Controllo di Claude</b> su Home Assistant<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "mail" ? `<b>Mail inviata</b> a ${esc(x.cliente)}<div class="sub">${esc(x.subject || "")}</div>` : x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
+      <td>${x.ok && x.type === "ha" ? `<b>Controllo di Claude</b> su Home Assistant<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "mail" ? `<b>Mail inviata</b> a ${esc(x.cliente)}<div class="sub">${esc(x.subject || "")}</div>` : x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "aperta" ? `<b>Da fatturare</b> · ${esc(x.cliente || "")} · ${eur(x.net || 0)}<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
                  : `<span class="tag late">non importato</span> ${esc(x.file)}<div class="sub">${esc(x.error || "")}</div>`}</td>
       <td class="num">${x.ok && x.net ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
   if (log) show(log); else fetch("api/inbox").then(r => r.json()).then(j => show(j.log)).catch(() => {});
@@ -3021,11 +3059,12 @@ async function renderToday(force){
     $("#hMail").innerHTML = rows.length ? rows.map(m => `<div class="hmail" data-uid="${m.uid}"><span class="av">${esc(ini(mailName(m.from)))}</span><div class="w"><div class="f">${esc(mailName(m.from))}</div><div class="s">${esc(m.subject)}</div></div></div>`).join("")
       : `<div class="empty">Nessuna mail da leggere.</div>`;
   })().catch(e => { $("#hMail").innerHTML = `<div class="empty">Posta non raggiungibile: ${esc(e.message)}</div>`; led("#ledMail", "r"); }));
+  jobs.push(renderHomeApr(force).catch(e => { $("#hApr").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
   await Promise.all(jobs);
   homeSave();
 }
 // Copia della Home dell'ultima apertura: all'avvio si vede subito, poi si aggiorna (niente salti di pagina)
-const HOME_KEY = "quadro_home_v1", HOME_IDS = ["hAg", "hMemo", "hMoney", "hMail"], HOME_TXT = ["nAg", "sAg", "nMemo", "sMemo", "nCash", "sCash", "nMail", "sMail"], HOME_LED = ["ledAg", "ledMemo", "ledCash", "ledMail"];
+const HOME_KEY = "quadro_home_v1", HOME_IDS = ["hAg", "hMemo", "hMoney", "hMail", "hApr"], HOME_TXT = ["hAprTot", "nAg", "sAg", "nMemo", "sMemo", "nCash", "sCash", "nMail", "sMail"], HOME_LED = ["ledAg", "ledMemo", "ledCash", "ledMail"];
 function homeSave(){
   try {
     const o = {d: todayIso(), html: {}, txt: {}, led: {}};
@@ -3058,6 +3097,7 @@ $("#tab-home").addEventListener("change", e => memoToggle(e, renderToday));
 $("#tab-home").addEventListener("click", async e => {
   const go = e.target.closest("[data-go]"); if (go) return setTab(go.dataset.go);
   const ag = e.target.closest("[data-ag]"); if (ag) { const x = (A.items || []).find(i => i.id === ag.dataset.ag); if (x) agEdit(x); return; }
+  const ar = e.target.closest("#hApr [data-apr]"); if (ar) { const x = (P.items || []).find(i => i.id === ar.dataset.apr); if (x) aprOpen(x); return; }
   const mt = e.target.closest("#hMemo .tx"); if (mt) { const x = M.items.find(i => i.id === mt.closest("[data-id]").dataset.id); if (x) memoEdit(x); return; }
   const ml = e.target.closest("[data-uid]"); if (ml) { setTab("mail"); setTimeout(() => openMail(Number(ml.dataset.uid)).catch(() => {}), 300); return; }
   const q = e.target.closest("[data-q]"); if (!q) return;
@@ -3154,6 +3194,129 @@ function agEdit(x){
   if (isNew) setTimeout(() => $("#aeText").focus(), 50);
 }
 
+
+// ----- contabilità aperte: lavori fatti da fatturare -----
+const P = { items: null, showDone: false };
+const APR_IVA = {"22":"22%","10":"10%","4":"4%","sub":"0% subappalto","fin":"0% cliente finale"};
+const eurA = v => eur(v).replace(/,00(?=\s*€)/, "");
+async function aprLoad(){
+  const r = await fetch("api/aperte", {cache: "no-store"});
+  if (r.status === 401) throw new ApiError("login");
+  const j = await r.json(); if (!r.ok) throw new ApiError(j.error || "errore"); P.items = j.data || []; P.base = P.items.map(x => x.id); aprBadge();
+}
+async function aprSave(){
+  const r = await fetch("api/aperte", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({items: P.items, base_ids: P.base || []})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(j.error || "Non riesco a salvare");
+  P.items = j.data; P.base = P.items.map(x => x.id); aprBadge(); if (S.tab === "home") setTimeout(renderToday, 50);
+}
+const aprOpenList = () => (P.items || []).filter(x => !x.fatturata).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.created < b.created ? -1 : 1));
+function aprBadge(){ const n = aprOpenList().length; $("#aprBadge").textContent = n; $("#aprBadge").classList.toggle("hidden", !n); }
+function aprAge(d){
+  const days = Math.round((new Date(todayIso()) - new Date(d)) / 864e5);
+  return days <= 0 ? "oggi" : days === 1 ? "ieri" : `da ${days} giorni`;
+}
+function aprRow(x){
+  const days = Math.round((new Date(todayIso()) - new Date(x.data)) / 864e5);
+  return `<div class="apr-row${x.fatturata ? " done" : ""}" data-apr="${esc(x.id)}"><div class="w"><div class="c">${esc(x.cliente)}</div>
+    <div class="l">${x.lavoro ? esc(x.lavoro) + " · " : ""}${dIt(x.data)}${x.fatturata ? (x.fattura ? ` · fattura n. ${esc(x.fattura)}` : " · fatturato") : days > 30 ? ` · <span class="tag late">${aprAge(x.data)}</span>` : ` · ${aprAge(x.data)}`}</div></div>
+    <div class="a">${eurA(x.importo)}<small>+ IVA ${x.iva === "sub" || x.iva === "fin" ? "0%" : esc(x.iva || "22") + "%"}</small></div></div>`;
+}
+async function renderHomeApr(force){
+  if (!P.items || force) await aprLoad();
+  const op = aprOpenList(), tot = op.reduce((s, x) => s + (x.importo || 0), 0);
+  $("#hAprTot").textContent = op.length ? eurA(tot) + " + IVA" : "";
+  $("#hApr").innerHTML = op.length ? op.slice(0, 5).map(aprRow).join("") + (op.length > 5 ? `<div class="muted" style="padding:6px 16px 14px;font-size:13.5px">Altri ${op.length - 5} nell'elenco</div>` : "")
+    : `<div class="empty">Niente da fatturare.</div>`;
+}
+async function aprClients(){
+  if ($("#aprCliList").dataset.ok || !S.conf.has_token) return;
+  try { await loadRef(); $("#aprCliList").innerHTML = (S.ref.clients || []).map(c => `<option value="${esc(c.name)}">`).join(""); $("#aprCliList").dataset.ok = "1"; } catch (e) {}
+}
+async function renderApr(force){
+  if (!P.items || force) await aprLoad();
+  if (!$("#aprData").value) $("#aprData").value = todayIso();
+  aprClients();
+  const op = aprOpenList(), done = P.items.filter(x => x.fatturata).sort((a, b) => (b.fatt_at || "") < (a.fatt_at || "") ? -1 : 1);
+  const tot = op.reduce((s, x) => s + (x.importo || 0), 0), nCli = new Set(op.map(x => x.cliente.toLowerCase())).size;
+  $("#aprSum").innerHTML = op.length ? `<b>${eurA(tot)}</b><span class="muted">oltre IVA da fatturare · ${op.length} lavor${op.length === 1 ? "o" : "i"}${nCli > 1 ? ` per ${nCli} clienti` : ""}</span>`
+    : `<span class="muted">Niente da fatturare: sei in pari.</span>`;
+  $("#aprCnt").textContent = op.length || "";
+  $("#aprList").innerHTML = op.length ? op.map(aprRow).join("") : `<div class="empty">Quando finisci un lavoro e non fai subito la fattura, segnalo qui.</div>`;
+  $("#aprDoneCard").classList.toggle("hidden", !done.length);
+  $("#aprCntD").textContent = done.length;
+  $("#aprListD").classList.toggle("hidden", !P.showDone);
+  $("#aprToggleDone").textContent = P.showDone ? "Nascondi" : "Mostra";
+  $("#aprListD").innerHTML = done.slice(0, 100).map(aprRow).join("");
+}
+async function aprAdd(){
+  const cliente = $("#aprCli").value.trim(), importo = parseNum($("#aprImp").value || "0");
+  if (!cliente) { toast("Scrivi il cliente.", true); $("#aprCli").focus(); return; }
+  if (isNaN(importo)) { toast("Importo non valido.", true); return; }
+  const c = findByName(S.ref.clients || [], cliente);
+  P.items.push({id: "", cliente: c ? c.name : cliente, client_id: c ? c.id : null, lavoro: $("#aprLav").value.trim(), importo,
+    iva: $("#aprIva").value, data: $("#aprData").value || todayIso(), fatturata: false, created: new Date().toISOString().slice(0,19)});
+  await aprSave();
+  $("#aprCli").value = ""; $("#aprLav").value = ""; $("#aprImp").value = ""; $("#aprIva").value = "22"; $("#aprData").value = todayIso();
+  toast("Segnato da fatturare."); renderApr();
+}
+$("#aprAdd").onclick = () => aprAdd().catch(e => toast(e.message, true));
+$("#aprToggleDone").onclick = () => { P.showDone = !P.showDone; renderApr(); };
+$("#tab-apr").addEventListener("click", e => { const r = e.target.closest("[data-apr]"); if (!r) return; const x = P.items.find(i => i.id === r.dataset.apr); if (x) aprOpen(x); });
+async function aprMarkDone(ids, num){
+  if (!P.items) await aprLoad();
+  const now = new Date().toISOString().slice(0,19);
+  for (const x of P.items) if (ids.includes(x.id)) Object.assign(x, {fatturata: true, fattura: num || "", fatt_at: now});
+  await aprSave(); toast(`Tolto dai lavori da fatturare${num ? " (fattura n. " + num + ")" : ""}.`);
+}
+function aprVatId(iva){
+  if (iva === "sub") return S.conf.vat_sub; if (iva === "fin") return S.conf.vat_fin;
+  const c = vatChoices().find(v => v.label === iva + "%"); return c ? c.id : S.ref.defVat;
+}
+async function aprInvoice(list){
+  if (!S.conf.has_token) throw new ApiError("Collega Fatture in Cloud in Impostazioni.");
+  await loadRef();
+  const x0 = list[0], c = (x0.client_id && (S.ref.clients || []).find(k => k.id === x0.client_id)) || findByName(S.ref.clients || [], x0.cliente);
+  const items = list.map(x => ({name: x.lavoro || "Lavori eseguiti", description: `Intervento del ${dIt(x.data)}`, qty: 1, net_price: x.importo, vat: {id: aprVatId(x.iva)}}));
+  S.docType = "invoice"; setTab("doc");
+  setTimeout(() => openEditor({type: "invoice", entity: c ? {id: c.id, name: c.name} : {name: x0.cliente}, items_list: items, _apr: list.map(x => x.id)}, "Nuova fattura · da fatturare", null)
+    .then(() => { if (!c) toast(`«${x0.cliente}» non è nei clienti di Fatture in Cloud: sceglilo dalla lista o crealo con «+ Nuovo».`, true); })
+    .catch(err => toast(err.message, true)), 400);
+}
+function aprOpen(x){
+  const same = aprOpenList().filter(i => i.cliente.toLowerCase() === x.cliente.toLowerCase());
+  const btns = [];
+  if (!x.fatturata) {
+    btns.push({label: "Fai la fattura", cls: "primary", fn: async () => { await aprInvoice([x]); }});
+    if (same.length > 1) btns.push({label: `Fattura tutti i ${same.length} lavori (${eurA(same.reduce((s, i) => s + i.importo, 0))})`, fn: async () => { await aprInvoice(same); }});
+    btns.push({label: "Già fatturato", cls: "green", fn: async () => { await aprMarkDone([x.id], ""); if (S.tab === "apr") renderApr(); }});
+  } else {
+    btns.push({label: "Rimetti da fatturare", fn: async () => { Object.assign(x, {fatturata: false, fattura: "", fatt_at: ""}); await aprSave(); if (S.tab === "apr") renderApr(); }});
+  }
+  btns.push({label: "Modifica", fn: async () => { aprEdit(x); return true; }});
+  btns.push({label: "Elimina", cls: "danger", fn: async () => { if (!await confirmBox("Eliminare?", `<p>${esc(x.cliente)} · ${eurA(x.importo)}. Non si può annullare.</p>`)) return true;
+    P.items = P.items.filter(i => i !== x); await aprSave(); if (S.tab === "apr") renderApr(); }});
+  btns.push({label: "Chiudi"});
+  sheet(x.cliente, `<div class="kv"><span>Lavoro</span><span>${esc(x.lavoro || "—")}</span><span>Giorno</span><span>${dIt(x.data)} <span class="muted">(${aprAge(x.data)})</span></span>
+    <span>Importo</span><span><b>${eurA(x.importo)}</b> + IVA ${esc(APR_IVA[x.iva] || "22%")}</span>${x.note ? `<span>Note</span><span>${esc(x.note)}</span>` : ""}
+    ${x.fatturata ? `<span>Fatturato</span><span>${x.fattura ? "fattura n. " + esc(x.fattura) : "sì"}${x.fatt_at ? " · " + dIt(x.fatt_at.slice(0,10)) : ""}</span>` : ""}</div>`, btns);
+}
+function aprEdit(x){
+  sheet("Modifica", `<div class="grid">
+      <label class="f wide">Cliente <input id="aeCli" list="aprCliList" value="${esc(x.cliente)}"></label>
+      <label class="f wide">Lavoro fatto <input id="aeLav" value="${esc(x.lavoro || "")}"></label>
+      <label class="f">Importo oltre IVA (€) <input id="aeImp" inputmode="decimal" value="${esc(fmtNum(x.importo))}"></label>
+      <label class="f">IVA <select id="aeIva">${Object.entries(APR_IVA).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+      <label class="f">Giorno <input type="date" id="aeData" value="${esc(x.data)}"></label>
+      <label class="f wide">Note <input id="aeNote" value="${esc(x.note || "")}"></label></div>`, [
+    {label: "Salva", cls: "primary", fn: async () => {
+      const cli = $("#aeCli").value.trim(), imp = parseNum($("#aeImp").value || "0");
+      if (!cli || isNaN(imp)) { toast("Controlla cliente e importo.", true); return true; }
+      const c = findByName(S.ref.clients || [], cli);
+      Object.assign(x, {cliente: c ? c.name : cli, client_id: c ? c.id : (cli === x.cliente ? x.client_id : null), lavoro: $("#aeLav").value.trim(), importo: imp, iva: $("#aeIva").value, data: $("#aeData").value || x.data, note: $("#aeNote").value.trim()});
+      await aprSave(); if (S.tab === "apr") renderApr(); }},
+    {label: "Chiudi"}]);
+  $("#aeIva").value = x.iva || "22";
+}
 // ----- promemoria -----
 const MEMO_CATS = [["contabilita","Contabilità"],["fatture","Fatture"],["preventivi","Preventivi"],["dico","DiCo"],["altro","Altro"]];
 const memoCatName = c => (MEMO_CATS.find(x => x[0] === c) || [,""])[1];

@@ -1,9 +1,9 @@
 {
- "version": 58,
- "notes": "Apertura senza salti: impaginazione HA subito e Home dell'ultima volta",
+ "version": 59,
+ "notes": "Nuova sezione Da fatturare (contabilit\u00e0 aperte): lavori fatti in attesa di fattura, in Home e nel menu Soldi; dalla voce si crea la fattura e viene tolta da sola",
  "sha256": {
-  "server.py": "701355c8c21dd257fcf4217b8e8a25428ab38c51efa9fb3e900ded4551224204",
-  "index.html": "5461d092633710a0c782ffed18cead092de6057e7b1747ceda6f402f3e72fcca",
+  "server.py": "e6d348b34ec16f1aaa669f744361e03406e494b2c43d4ba365aec9e40adc383a",
+  "index.html": "ee05594ec7be8f80ad4bd78bfd7239c4cc4bcfe4c987ee489c9a5b3218a7e9d2",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
