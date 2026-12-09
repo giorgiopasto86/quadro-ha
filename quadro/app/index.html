@@ -806,9 +806,16 @@ body:not(.in-ha) .haonly{display:none!important}
           <label class="f">Modalità per lo SdI <select id="edEiPm">
             <option value="MP05">MP05 · Bonifico</option><option value="MP12">MP12 · RiBa</option><option value="MP01">MP01 · Contanti</option>
             <option value="MP02">MP02 · Assegno</option><option value="MP08">MP08 · Carta</option></select></label>
-          <label class="f edSdiF">Codice SDI del cliente <input id="edSdi" maxlength="7" autocomplete="off" style="text-transform:uppercase" placeholder="0000000 se privato"></label>
-          <label class="f edSdiF">PEC del cliente <input id="edPec" autocomplete="off" inputmode="email" placeholder="facoltativa"></label>
-          <div class="muted edSdiF" id="edSdiNote" style="grid-column:1/-1;font-size:12.5px">Se li cambi, li salvo anche nella scheda del cliente.</div>
+          <h3 class="edSdiF" style="grid-column:1/-1;font-size:14px;margin:8px 0 0">Dati del cliente per la fattura elettronica</h3>
+          <label class="f edSdiF" style="grid-column:span 2">Indirizzo <input id="edAddr" autocomplete="off" placeholder="Via e numero"></label>
+          <label class="f edSdiF">CAP <input id="edCap" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+          <label class="f edSdiF">Città <input id="edCity" autocomplete="off"></label>
+          <label class="f edSdiF">Provincia <input id="edProv" maxlength="2" autocomplete="off" style="text-transform:uppercase" placeholder="AR"></label>
+          <label class="f edSdiF">Codice fiscale <input id="edCf" maxlength="16" autocomplete="off" style="text-transform:uppercase"></label>
+          <label class="f edSdiF">Partita IVA <input id="edPiva" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="se è una ditta"></label>
+          <label class="f edSdiF">Codice SDI <input id="edSdi" maxlength="7" autocomplete="off" style="text-transform:uppercase" placeholder="0000000 se privato"></label>
+          <label class="f edSdiF">PEC <input id="edPec" autocomplete="off" inputmode="email" placeholder="facoltativa"></label>
+          <div class="muted edSdiF" id="edSdiNote" style="grid-column:1/-1;font-size:12.5px">Quello che scrivi o cambi qui lo salvo anche nella scheda del cliente.</div>
         </div>
         <label class="f" style="margin-top:12px">Note (stampate sul documento) <textarea id="edNotes" rows="3"></textarea></label>
         <div class="totals" id="edTotals"></div>
@@ -1168,7 +1175,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 64;
+const APP_VERSION = 65;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2203,7 +2210,7 @@ async function openEditor(pre, title, editDoc){
   $("#edDue").value = firstDue || iso(endOfMonth(d30));
   if (pre.ei_data && pre.ei_data.payment_method) $("#edEiPm").value = pre.ei_data.payment_method;
   $("#edEi").value = pre.e_invoice === false ? "0" : "1";
-  S.edSdiOrig = null; $("#edSdi").value = (pre.entity && pre.entity.ei_code) || ""; $("#edPec").value = (pre.entity && pre.entity.certified_email) || "";
+  edCliFill(pre.entity || {});
   edSdiShow(); if (pre.entity && pre.entity.id && !S.editDoc) edSdiLoad(pre.entity.id);
   const box = $("#edItems"); box.innerHTML = itemsHead(true);
   const its = (pre.items_list && pre.items_list.length) ? pre.items_list : [null];
@@ -2239,13 +2246,21 @@ $("#edSave").onclick = async () => {
   try {
     const entity = found.id ? await fullEntity(t.supplier ? "suppliers" : "clients", found.id) : { ...found };
     if (t.pay && !t.supplier && $("#edEi").value === "1") {
-      const sdi = $("#edSdi").value.trim().toUpperCase(), pec = $("#edPec").value.trim();
-      if (sdi && !/^[A-Z0-9]{6,7}$/.test(sdi)) throw new ApiError("Il codice SDI deve avere 7 caratteri (6 per la PA). Per un privato senza codice scrivi 0000000.");
-      if (sdi !== (entity.ei_code || "") || pec !== (entity.certified_email || "")) {
-        entity.ei_code = sdi; entity.certified_email = pec;
+      const g = id => $(id).value.trim(), up = ["#edProv","#edCf","#edSdi"];
+      const val = Object.fromEntries(ED_CLI.map(([id, k]) => [k, up.includes(id) ? g(id).toUpperCase() : g(id)]));
+      const miss = [];
+      if (!val.address_street) miss.push("indirizzo"); if (!val.address_postal_code) miss.push("CAP"); if (!val.address_city) miss.push("città");
+      if (!val.tax_code && !val.vat_number) miss.push("codice fiscale o partita IVA");
+      if (miss.length) throw new ApiError("Per la fattura elettronica mancano i dati del cliente: " + miss.join(", ") + ". Li trovi in fondo, sotto «Dati del cliente per la fattura elettronica».");
+      if (val.ei_code && !/^[A-Z0-9]{6,7}$/.test(val.ei_code)) throw new ApiError("Il codice SDI deve avere 7 caratteri (6 per la PA). Per un privato senza codice scrivi 0000000.");
+      if (val.vat_number && !/^\d{11}$/.test(val.vat_number)) throw new ApiError("La partita IVA deve avere 11 cifre.");
+      if (!val.ei_code) val.ei_code = "0000000";
+      const changed = ED_CLI.some(([, k]) => (val[k] || "") !== (entity[k] || ""));
+      if (changed) {
+        Object.assign(entity, val);
         if (found.id) {
-          try { const {id, ...rest} = entity; await api("PUT", `${C()}/entities/clients/${found.id}`, { data: rest }); toast("Codice SDI/PEC salvati anche nella scheda del cliente."); }
-          catch (e) { if (e.status === 401 || e.status === 403) throw e; toast("Codice SDI/PEC messi in fattura, ma non riesco a salvarli nel cliente: " + e.message, true); }
+          try { const {id, ...rest} = entity; await api("PUT", `${C()}/entities/clients/${found.id}`, { data: rest }); toast("Dati del cliente salvati anche nella sua scheda."); }
+          catch (e) { if (e.status === 401 || e.status === 403) throw e; toast("Dati messi in fattura, ma non riesco a salvarli nel cliente: " + e.message, true); }
         }
       }
     }
@@ -2300,24 +2315,27 @@ $("#edSave").onclick = async () => {
   finally { $("#edSave").disabled = false; }
 };
 
-// codice SDI e PEC del cliente direttamente dalla fattura
+// dati fiscali del cliente (indirizzo, CF, P.IVA, codice SDI, PEC) direttamente dalla fattura
+const ED_CLI = [["#edAddr","address_street"],["#edCap","address_postal_code"],["#edCity","address_city"],["#edProv","address_province"],
+  ["#edCf","tax_code"],["#edPiva","vat_number"],["#edSdi","ei_code"],["#edPec","certified_email"]];
+const edCliClear = () => ED_CLI.forEach(([id]) => { $(id).value = ""; });
+const edCliFill = (c, onlyEmpty) => ED_CLI.forEach(([id, k]) => { if (!onlyEmpty || !$(id).value) $(id).value = (c && c[k]) || ""; });
 function edSdiShow(){
   const t = DT($("#edType").value), on = !!t.pay && !t.supplier && $("#edEi").value === "1";
   document.querySelectorAll(".edSdiF").forEach(e => e.classList.toggle("hidden", !on));
 }
 async function edSdiLoad(id){
-  try { const c = await fullEntity("clients", id); if (!c) return;
-    if (!$("#edSdi").value) $("#edSdi").value = c.ei_code || ""; if (!$("#edPec").value) $("#edPec").value = c.certified_email || ""; } catch (e) {}
+  try { const c = await fullEntity("clients", id); if (c) edCliFill(c, true); } catch (e) {}
 }
 $("#edEi").addEventListener("change", edSdiShow);
 $("#edType").addEventListener("change", edSdiShow);
 $("#edEntity").addEventListener("change", () => {
   if (DT($("#edType").value).supplier) return;
   const c = findByName(S.ref.clients || [], $("#edEntity").value);
-  $("#edSdi").value = ""; $("#edPec").value = "";
+  edCliClear();
   if (c && c.id) edSdiLoad(c.id);
 });
-$("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; $("#edSdi").value = c.ei_code || ""; $("#edPec").value = c.certified_email || ""; });
+$("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; edCliFill(c); });
 
 // modello di stampa fisso per gli ordini cliente: quello che si chiama «… Contabilità»
 async function orderTemplate(){

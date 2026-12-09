@@ -1,9 +1,9 @@
 {
- "version": 64,
- "notes": "Fattura elettronica: appena salvata Quadro propone subito \u00abInvia allo SdI\u00bb; nella scheda della fattura il tasto \u00e8 il primo",
+ "version": 65,
+ "notes": "Fattura elettronica: dati del cliente (indirizzo, CAP, citt\u00e0, provincia, codice fiscale, partita IVA, codice SDI, PEC) da completare direttamente nella fattura; salvati anche nella scheda cliente; avviso se mancano",
  "sha256": {
-  "server.py": "73b9b136650fb171a1764775e0bce91b98165b2fc935e01dd5c17c0edd010ef6",
-  "index.html": "4089569c6ef2ac7ae0e81541ce15356d27cc39bd8f1e7ac3a5365ab06a551522",
+  "server.py": "ff7926f4cca416aa1beb7c46121944acf54f8741c0f73920177c24f92d46b9e1",
+  "index.html": "038f40e379b4d4eccba6cc0c301eacbaf3771cdc43a9e2d3357fd4238b5c9171",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
