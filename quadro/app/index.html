@@ -189,6 +189,9 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .ag-row.past{opacity:.55}
 .ag-day{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#faf8f7;border-bottom:1px solid var(--line)}
 .memo-add{display:flex;gap:8px}
+.edCliBox{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg, transparent)}
+.edCliHd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.edCliHd .muted{font-size:12.5px}
+@media (max-width:720px){.edCliBox .grid{grid-template-columns:1fr 1fr;gap:8px 10px}.edCliBox .f.wide{grid-column:1/-1}.edCliBox .f{min-width:0}.edCliBox input{min-width:0;width:100%}}
 .hapr{margin-bottom:16px}.hapr h2>span{display:flex;align-items:baseline;gap:8px}
 .hapr-tot{font-size:15px;font-weight:700;color:var(--brand);text-transform:none;letter-spacing:0}
 .apr-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -793,6 +796,21 @@ body:not(.in-ha) .haonly{display:none!important}
             <div style="display:flex;gap:6px"><input id="edEntity" list="entList" autocomplete="off" placeholder="Scrivi il nome e scegli dalla lista" style="flex:1">
             <button class="btn small" type="button" id="edNewClient">+ Nuovo</button></div></label>
           <datalist id="entList"></datalist>
+        </div>
+        <div class="edCliBox edSdiF">
+          <div class="edCliHd"><b>Dati del cliente</b><span class="muted" id="edCliHint"></span><span class="spacer"></span><button class="btn small" type="button" id="edCliSave">Aggiorna in rubrica</button></div>
+          <div class="grid">
+            <label class="f wide">Indirizzo <input id="edAddr" autocomplete="off" placeholder="Via e numero"></label>
+            <label class="f">CAP <input id="edCap" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+            <label class="f">Città <input id="edCity" autocomplete="off"></label>
+            <label class="f">Provincia <input id="edProv" maxlength="2" autocomplete="off" style="text-transform:uppercase" placeholder="AR"></label>
+            <label class="f">Codice fiscale <input id="edCf" maxlength="16" autocomplete="off" style="text-transform:uppercase"></label>
+            <label class="f">Partita IVA <input id="edPiva" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="se è una ditta"></label>
+            <label class="f">Codice SDI <input id="edSdi" maxlength="7" autocomplete="off" style="text-transform:uppercase" placeholder="0000000 se privato"></label>
+            <label class="f">PEC <input id="edPec" autocomplete="off" inputmode="email" placeholder="facoltativa"></label>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:12px">
           <label class="f wide">Oggetto <input id="edSubject" placeholder="Es. Impianto elettrico appartamento via Roma"></label>
         </div>
         <h3 style="font-size:14px;margin:18px 0 8px">Righe</h3>
@@ -806,16 +824,6 @@ body:not(.in-ha) .haonly{display:none!important}
           <label class="f">Modalità per lo SdI <select id="edEiPm">
             <option value="MP05">MP05 · Bonifico</option><option value="MP12">MP12 · RiBa</option><option value="MP01">MP01 · Contanti</option>
             <option value="MP02">MP02 · Assegno</option><option value="MP08">MP08 · Carta</option></select></label>
-          <h3 class="edSdiF" style="grid-column:1/-1;font-size:14px;margin:8px 0 0">Dati del cliente per la fattura elettronica</h3>
-          <label class="f edSdiF" style="grid-column:span 2">Indirizzo <input id="edAddr" autocomplete="off" placeholder="Via e numero"></label>
-          <label class="f edSdiF">CAP <input id="edCap" inputmode="numeric" maxlength="5" autocomplete="off"></label>
-          <label class="f edSdiF">Città <input id="edCity" autocomplete="off"></label>
-          <label class="f edSdiF">Provincia <input id="edProv" maxlength="2" autocomplete="off" style="text-transform:uppercase" placeholder="AR"></label>
-          <label class="f edSdiF">Codice fiscale <input id="edCf" maxlength="16" autocomplete="off" style="text-transform:uppercase"></label>
-          <label class="f edSdiF">Partita IVA <input id="edPiva" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="se è una ditta"></label>
-          <label class="f edSdiF">Codice SDI <input id="edSdi" maxlength="7" autocomplete="off" style="text-transform:uppercase" placeholder="0000000 se privato"></label>
-          <label class="f edSdiF">PEC <input id="edPec" autocomplete="off" inputmode="email" placeholder="facoltativa"></label>
-          <div class="muted edSdiF" id="edSdiNote" style="grid-column:1/-1;font-size:12.5px">Quello che scrivi o cambi qui lo salvo anche nella scheda del cliente.</div>
         </div>
         <label class="f" style="margin-top:12px">Note (stampate sul documento) <textarea id="edNotes" rows="3"></textarea></label>
         <div class="totals" id="edTotals"></div>
@@ -1175,7 +1183,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 65;
+const APP_VERSION = 66;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2245,16 +2253,17 @@ $("#edSave").onclick = async () => {
   $("#edSave").disabled = true; showMsg("#edMsg", "");
   try {
     const entity = found.id ? await fullEntity(t.supplier ? "suppliers" : "clients", found.id) : { ...found };
-    if (t.pay && !t.supplier && $("#edEi").value === "1") {
+    if (!t.supplier) {
+      const einv = !!t.pay && $("#edEi").value === "1";
       const g = id => $(id).value.trim(), up = ["#edProv","#edCf","#edSdi"];
       const val = Object.fromEntries(ED_CLI.map(([id, k]) => [k, up.includes(id) ? g(id).toUpperCase() : g(id)]));
       const miss = [];
       if (!val.address_street) miss.push("indirizzo"); if (!val.address_postal_code) miss.push("CAP"); if (!val.address_city) miss.push("città");
       if (!val.tax_code && !val.vat_number) miss.push("codice fiscale o partita IVA");
-      if (miss.length) throw new ApiError("Per la fattura elettronica mancano i dati del cliente: " + miss.join(", ") + ". Li trovi in fondo, sotto «Dati del cliente per la fattura elettronica».");
+      if (einv && miss.length) throw new ApiError("Per la fattura elettronica mancano i dati del cliente: " + miss.join(", ") + ". Completali nel riquadro «Dati del cliente» sotto il nome.");
       if (val.ei_code && !/^[A-Z0-9]{6,7}$/.test(val.ei_code)) throw new ApiError("Il codice SDI deve avere 7 caratteri (6 per la PA). Per un privato senza codice scrivi 0000000.");
       if (val.vat_number && !/^\d{11}$/.test(val.vat_number)) throw new ApiError("La partita IVA deve avere 11 cifre.");
-      if (!val.ei_code) val.ei_code = "0000000";
+      if (einv && !val.ei_code) val.ei_code = "0000000";
       const changed = ED_CLI.some(([, k]) => (val[k] || "") !== (entity[k] || ""));
       if (changed) {
         Object.assign(entity, val);
@@ -2319,14 +2328,29 @@ $("#edSave").onclick = async () => {
 const ED_CLI = [["#edAddr","address_street"],["#edCap","address_postal_code"],["#edCity","address_city"],["#edProv","address_province"],
   ["#edCf","tax_code"],["#edPiva","vat_number"],["#edSdi","ei_code"],["#edPec","certified_email"]];
 const edCliClear = () => ED_CLI.forEach(([id]) => { $(id).value = ""; });
-const edCliFill = (c, onlyEmpty) => ED_CLI.forEach(([id, k]) => { if (!onlyEmpty || !$(id).value) $(id).value = (c && c[k]) || ""; });
+const edCliFill = (c, onlyEmpty) => { ED_CLI.forEach(([id, k]) => { if (!onlyEmpty || !$(id).value) $(id).value = (c && c[k]) || ""; }); $("#edCliHint").textContent = ""; };
 function edSdiShow(){
-  const t = DT($("#edType").value), on = !!t.pay && !t.supplier && $("#edEi").value === "1";
+  const t = DT($("#edType").value), on = !t.supplier;
   document.querySelectorAll(".edSdiF").forEach(e => e.classList.toggle("hidden", !on));
 }
 async function edSdiLoad(id){
   try { const c = await fullEntity("clients", id); if (c) edCliFill(c, true); } catch (e) {}
 }
+async function edCliSaveNow(silent){
+  const name = $("#edEntity").value.trim();
+  const c = findByName(S.ref.clients || [], name) || (S.edEntity && S.edEntity.id && (S.edEntity.name || "").trim() === name ? S.edEntity : null);
+  if (!c || !c.id) throw new ApiError("Scegli prima il cliente dalla lista (o crealo con «+ Nuovo»).");
+  const full = await fullEntity("clients", c.id), g = id => $(id).value.trim(), up = ["#edProv","#edCf","#edSdi"];
+  for (const [id, k] of ED_CLI) full[k] = up.includes(id) ? g(id).toUpperCase() : g(id);
+  if (full.vat_number && !/^\d{11}$/.test(full.vat_number)) throw new ApiError("La partita IVA deve avere 11 cifre.");
+  if (full.ei_code && !/^[A-Z0-9]{6,7}$/.test(full.ei_code)) throw new ApiError("Il codice SDI deve avere 7 caratteri (6 per la PA).");
+  const {id, ...rest} = full;
+  await api("PUT", `${C()}/entities/clients/${c.id}`, { data: rest });
+  if (!silent) toast(`Dati di ${full.name} aggiornati in rubrica.`);
+  $("#edCliHint").textContent = "salvati in rubrica";
+}
+$("#edCliSave").onclick = async () => { $("#edCliSave").disabled = true; try { await edCliSaveNow(); } catch (e) { toast(e.message, true); } finally { $("#edCliSave").disabled = false; } };
+document.addEventListener("input", e => { if (e.target.closest(".edCliBox")) $("#edCliHint").textContent = "modificati: si salvano in rubrica anche col documento"; });
 $("#edEi").addEventListener("change", edSdiShow);
 $("#edType").addEventListener("change", edSdiShow);
 $("#edEntity").addEventListener("change", () => {
