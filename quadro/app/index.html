@@ -1168,7 +1168,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 62;
+const APP_VERSION = 63;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2284,6 +2284,7 @@ $("#edSave").onclick = async () => {
     }
     if (S.editDoc && !(j.data && j.data.id)) j.data = { id: S.editDoc.id };
     toast(S.editDoc ? "Modifiche salvate su Fatture in Cloud." : `${t.one} salvato su Fatture in Cloud.`);
+    if (type === "invoice" || type === "credit_note") S.recv = null;   // la fattura nuova deve comparire subito in Cassa e in Home
     if (S.editDoc && P.items && P.items.some(x => x.doc_id === S.editDoc.id && !x.fatturata)) { _aprSyncT = 0; aprSync(true).catch(() => {}); }
     if (S.aprPending && !S.editDoc && type === "invoice") { const ids = S.aprPending; S.aprPending = null; aprMarkDone(ids, `${j.data.number ?? ""}${j.data.numeration || ""}`).catch(e => toast(e.message, true)); }
     S.editDoc = null; S.edPdf = null;
@@ -4281,7 +4282,8 @@ document.addEventListener("click", e => {
 });
 // ---------- HOME ----------
 async function loadReceivables(force){
-  if (S.recv && !force) return S.recv;
+  if (S.recv && !force && Date.now() - (S.recvT || 0) < 120000) return S.recv;   // copia valida al massimo 2 minuti
+  S.recvT = Date.now();
   let docs;
   try { docs = await listAll(`${C()}/issued_documents`, {type:"invoice", fieldset:"detailed", q:"next_due_date is not null", sort:"next_due_date"}); }
   catch (e) {
