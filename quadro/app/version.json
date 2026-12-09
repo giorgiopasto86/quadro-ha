@@ -1,9 +1,9 @@
 {
- "version": 60,
- "notes": "Tasto \u00abDa fatturare\u00bb su rapportini, ordini cliente e DDT; la fattura fatta dal documento lo toglie da solo dall'elenco",
+ "version": 61,
+ "notes": "Da fatturare: le voci collegate a rapportini/ordini/DDT seguono il documento (importo, data, cliente, IVA si aggiornano da soli)",
  "sha256": {
-  "server.py": "e376638ec1443c1cba884541bf0f4b63df04ead05ab37cfa2d9878b84f4ed81d",
-  "index.html": "f4b87fe9d96c13fbfc450fd851daeb6fe04a213ca758f256dae00771d20ff7f4",
+  "server.py": "d6de2150e74495ddb41c639d672c5cbb40af384e829349805ca84be3ed38a7f2",
+  "index.html": "c272dcb99032d3cdde3507846b81f322495eb47cc0ece0c8c5cf54726528addc",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

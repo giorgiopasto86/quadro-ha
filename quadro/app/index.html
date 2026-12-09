@@ -1165,7 +1165,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 60;
+const APP_VERSION = 61;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2256,6 +2256,7 @@ $("#edSave").onclick = async () => {
     }
     if (S.editDoc && !(j.data && j.data.id)) j.data = { id: S.editDoc.id };
     toast(S.editDoc ? "Modifiche salvate su Fatture in Cloud." : `${t.one} salvato su Fatture in Cloud.`);
+    if (S.editDoc && P.items && P.items.some(x => x.doc_id === S.editDoc.id && !x.fatturata)) { _aprSyncT = 0; aprSync(true).catch(() => {}); }
     if (S.aprPending && !S.editDoc && type === "invoice") { const ids = S.aprPending; S.aprPending = null; aprMarkDone(ids, `${j.data.number ?? ""}${j.data.numeration || ""}`).catch(e => toast(e.message, true)); }
     S.editDoc = null; S.edPdf = null;
     $("#docEditor").style.display = "none";
@@ -3220,11 +3221,12 @@ function aprAge(d){
 function aprRow(x){
   const days = Math.round((new Date(todayIso()) - new Date(x.data)) / 864e5);
   return `<div class="apr-row${x.fatturata ? " done" : ""}" data-apr="${esc(x.id)}"><div class="w"><div class="c">${esc(x.cliente)}</div>
-    <div class="l">${x.lavoro ? esc(x.lavoro) + " · " : ""}${dIt(x.data)}${x.fatturata ? (x.fattura ? ` · fattura n. ${esc(x.fattura)}` : " · fatturato") : days > 30 ? ` · <span class="tag late">${aprAge(x.data)}</span>` : ` · ${aprAge(x.data)}`}</div></div>
+    <div class="l">${x.lavoro ? esc(x.lavoro) + " · " : ""}${dIt(x.data)}${x.doc_gone ? ` · <span class="tag late">documento eliminato</span>` : ""}${x.fatturata ? (x.fattura ? ` · fattura n. ${esc(x.fattura)}` : " · fatturato") : days > 30 ? ` · <span class="tag late">${aprAge(x.data)}</span>` : ` · ${aprAge(x.data)}`}</div></div>
     <div class="a">${eurA(x.importo)}<small>+ IVA ${x.iva === "sub" || x.iva === "fin" ? "0%" : esc(x.iva || "22") + "%"}</small></div></div>`;
 }
 async function renderHomeApr(force){
   if (!P.items || force) await aprLoad();
+  aprSync().then(ch => { if (ch && S.tab === "home") renderHomeApr(); }).catch(() => {});
   const op = aprOpenList(), tot = op.reduce((s, x) => s + (x.importo || 0), 0);
   $("#hAprTot").textContent = op.length ? eurA(tot) + " + IVA" : "";
   $("#hApr").innerHTML = op.length ? op.slice(0, 5).map(aprRow).join("") + (op.length > 5 ? `<div class="muted" style="padding:6px 16px 14px;font-size:13.5px">Altri ${op.length - 5} nell'elenco</div>` : "")
@@ -3236,6 +3238,7 @@ async function aprClients(){
 }
 async function renderApr(force){
   if (!P.items || force) await aprLoad();
+  aprSync(force).then(ch => { if (ch && S.tab === "apr") renderApr(); }).catch(() => {});
   if (!$("#aprData").value) $("#aprData").value = todayIso();
   aprClients();
   const op = aprOpenList(), done = P.items.filter(x => x.fatturata).sort((a, b) => (b.fatt_at || "") < (a.fatt_at || "") ? -1 : 1);
@@ -3288,22 +3291,51 @@ async function aprInvoice(list){
     .then(() => { if (!c) toast(`«${x0.cliente}» non è nei clienti di Fatture in Cloud: sceglilo dalla lista o crealo con «+ Nuovo».`, true); })
     .catch(err => toast(err.message, true)), 400);
 }
-async function aprFromDoc(d){
-  if (!P.items) await aprLoad();
-  await loadRef().catch(() => {});
+// campi di una voce presi dal documento collegato (rapportino, ordine, DDT)
+function aprDocFields(d){
   const t = DT(d.type), num = `${d.number ?? ""}${d.numeration || ""}`;
-  if (P.items.some(x => x.doc_id === d.id && !x.fatturata)) { toast(`${t.one} n. ${num} è già in «Da fatturare».`); return true; }
   const vids = [...new Set((d.items_list || []).filter(i => i.vat && (i.qty || i.net_price)).map(i => i.vat.id))];
   let iva = "22";
   if (vids.length === 1) { const v = vids[0], vv = vatOf(v);
     iva = v === S.conf.vat_sub ? "sub" : v === S.conf.vat_fin ? "fin" : vv && [22,10,4].includes(Number(vv.value)) ? String(Number(vv.value)) : "22"; }
-  const x = {id: "", cliente: (d.entity && d.entity.name) || "", client_id: (d.entity && d.entity.id) || null,
+  return {cliente: (d.entity && d.entity.name) || "", client_id: (d.entity && d.entity.id) || null,
     lavoro: `${t.one} n. ${num}${d.visible_subject ? " – " + d.visible_subject : ""}`, data: d.date || todayIso(), importo: r2(d.amount_net || 0), iva,
-    doc_id: d.id, doc_type: d.type, doc_num: num, fatturata: false, created: new Date().toISOString().slice(0,19)};
-  P.items.push(x); await aprSave();
-  const y = P.items.find(i => i.doc_id === d.id && !i.fatturata) || x;
-  if (!x.importo) { aprEdit(y); toast("Messo in «Da fatturare»: scrivi l'importo.", false); return true; }
-  toast(`Messo in «Da fatturare»: ${x.cliente} · ${eurA(x.importo)} + IVA.`);
+    doc_id: d.id, doc_type: d.type, doc_num: num};
+}
+async function aprFromDoc(d){
+  if (!P.items) await aprLoad();
+  await loadRef().catch(() => {});
+  const f = aprDocFields(d);
+  if (P.items.some(x => x.doc_id === d.id && !x.fatturata)) { toast(`${DT(d.type).one} n. ${f.doc_num} è già in «Da fatturare».`); return true; }
+  P.items.push({id: "", ...f, fatturata: false, created: new Date().toISOString().slice(0,19)}); await aprSave();
+  const y = P.items.find(i => i.doc_id === d.id && !i.fatturata);
+  if (!f.importo && y) { aprEdit(y); toast("Messo in «Da fatturare»: il documento non ha prezzi, scrivi l'importo."); return true; }
+  toast(`Messo in «Da fatturare»: ${f.cliente} · ${eurA(f.importo)} + IVA.`);
+}
+// le voci collegate a un documento seguono il documento: rileggo importo, data, cliente e IVA da Fatture in Cloud
+let _aprSyncT = 0, _aprSyncing = null;
+async function aprSync(force){
+  if (!S.conf.has_token || !S.conf.company_id || !P.items) return false;
+  if (_aprSyncing) return _aprSyncing;
+  if (!force && Date.now() - _aprSyncT < 30000) return false;
+  _aprSyncT = Date.now();
+  return (_aprSyncing = (async () => {
+    const linked = P.items.filter(x => x.doc_id && !x.fatturata);
+    if (!linked.length) return false;
+    await loadRef().catch(() => {});
+    let changed = false;
+    await Promise.all(linked.map(async x => {
+      try {
+        const d = (await api("GET", `${C()}/issued_documents/${x.doc_id}?fieldset=detailed`)).data; if (!d) return;
+        const f = aprDocFields(d);
+        if (!f.importo && x.importo) delete f.importo;              // documento senza prezzi: tengo l'importo scritto a mano
+        if (x.doc_gone) { x.doc_gone = false; changed = true; }
+        for (const k of ["cliente","client_id","lavoro","data","importo","iva","doc_num"]) if (f[k] !== undefined && f[k] !== x[k]) { x[k] = f[k]; changed = true; }
+      } catch (e) { if (e.status === 404 && !x.doc_gone) { x.doc_gone = true; changed = true; } }
+    }));
+    if (changed) await aprSave();
+    return changed;
+  })().finally(() => { _aprSyncing = null; }));
 }
 function aprOpen(x){
   const same = aprOpenList().filter(i => i.cliente.toLowerCase() === x.cliente.toLowerCase());
@@ -3328,6 +3360,7 @@ function aprEdit(x){
       <label class="f wide">Cliente <input id="aeCli" list="aprCliList" value="${esc(x.cliente)}"></label>
       <label class="f wide">Lavoro fatto <input id="aeLav" value="${esc(x.lavoro || "")}"></label>
       <label class="f">Importo oltre IVA (€) <input id="aeImp" inputmode="decimal" value="${esc(fmtNum(x.importo))}"></label>
+      ${x.doc_id ? `<div class="muted wide" style="grid-column:1/-1;font-size:12.5px">Collegato a ${esc(DT(x.doc_type).one.toLowerCase())} n. ${esc(x.doc_num)}: cliente, importo, data e IVA seguono il documento (se lo modifichi in Fatture in Cloud qui si aggiorna da solo).</div>` : ""}
       <label class="f">IVA <select id="aeIva">${Object.entries(APR_IVA).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
       <label class="f">Giorno <input type="date" id="aeData" value="${esc(x.data)}"></label>
       <label class="f wide">Note <input id="aeNote" value="${esc(x.note || "")}"></label></div>`, [
