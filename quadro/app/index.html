@@ -806,6 +806,9 @@ body:not(.in-ha) .haonly{display:none!important}
           <label class="f">Modalità per lo SdI <select id="edEiPm">
             <option value="MP05">MP05 · Bonifico</option><option value="MP12">MP12 · RiBa</option><option value="MP01">MP01 · Contanti</option>
             <option value="MP02">MP02 · Assegno</option><option value="MP08">MP08 · Carta</option></select></label>
+          <label class="f edSdiF">Codice SDI del cliente <input id="edSdi" maxlength="7" autocomplete="off" style="text-transform:uppercase" placeholder="0000000 se privato"></label>
+          <label class="f edSdiF">PEC del cliente <input id="edPec" autocomplete="off" inputmode="email" placeholder="facoltativa"></label>
+          <div class="muted edSdiF" id="edSdiNote" style="grid-column:1/-1;font-size:12.5px">Se li cambi, li salvo anche nella scheda del cliente.</div>
         </div>
         <label class="f" style="margin-top:12px">Note (stampate sul documento) <textarea id="edNotes" rows="3"></textarea></label>
         <div class="totals" id="edTotals"></div>
@@ -1165,7 +1168,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 61;
+const APP_VERSION = 62;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2110,7 +2113,7 @@ function waLink(d, text){
   return `https://wa.me/${ph}?text=${encodeURIComponent(text)}`;
 }
 async function whatsappDoc(d){
-  // sempre il PDF, mai il link: 1) condivisione del file (iPhone, Mac con Safari)  2) altrimenti scarico il PDF e apro la chat
+  // sempre il PDF, mai il link: 1) condivisione del file (iPhone, Mac)  2) altrimenti scarico il PDF e apro la chat
   const nm = docFileName(d), one = DT(d.type).one.toLowerCase();
   const text = `Buongiorno, le invio ${one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)} di ${eur(d.amount_gross)}.`;
   let file = null;
@@ -2119,15 +2122,27 @@ async function whatsappDoc(d){
     if (r.ok) file = new File([await r.blob()], nm + ".pdf", {type: "application/pdf"});
   } catch (e) {}
   if (!file) throw new ApiError("Non riesco a prendere il PDF da Fatture in Cloud: riprova tra poco.");
-  if (navigator.canShare && navigator.canShare({files: [file]})) {
+  const canShare = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [file]})); } catch (e) { return false; } })();
+  if (canShare) {
     try { await navigator.share({files: [file], text}); return true; }
-    catch (e) { if (e && e.name === "AbortError") return true; }
+    catch (e) { if (e && e.name === "AbortError") return true; }   // altro errore (es. Mac: il tocco è "scaduto" mentre scaricavo il PDF): chiedo un secondo tocco
   }
-  const url = URL.createObjectURL(file), a = document.createElement("a");
-  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  window.open(waLink(d, text), "_blank", "noopener");
-  toast("PDF scaricato e chat WhatsApp aperta: trascina il PDF nella chat (lo trovi in Download).");
+  const url = URL.createObjectURL(file);
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+  const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
+  const btns = [];
+  if (canShare) btns.push({label: "Condividi il PDF (scegli WhatsApp)", cls: "green", fn: async () => {
+    try { await navigator.share({files: [file], text}); } catch (e) { if (!e || e.name !== "AbortError") throw new ApiError("La condivisione non è disponibile qui: usa «Scarica il PDF e apri WhatsApp»."); } }});
+  btns.push({label: "Scarica il PDF e apri WhatsApp", cls: canShare ? "" : "green", fn: async () => {
+    const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    const wa = mac ? `whatsapp://send?text=${encodeURIComponent(text)}` : waLink(d, text);
+    const w = window.open(mac ? waLink(d, text) : wa, "_blank", "noopener");
+    if (!w && mac) location.href = wa;
+    toast("PDF scaricato (cartella Download): trascinalo nella chat WhatsApp.");
+  }});
+  btns.push({label: "Chiudi"});
+  sheet("Invia con WhatsApp", `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
+    <p class="muted" style="font-size:13.5px">${canShare ? "Tocca «Condividi» e scegli WhatsApp: il PDF parte già allegato." : "Scarico il PDF e apro la chat: poi trascina il PDF nella chat."}</p>`, btns);
   return true;
 }
 async function sendSdi(d){
@@ -2188,6 +2203,8 @@ async function openEditor(pre, title, editDoc){
   $("#edDue").value = firstDue || iso(endOfMonth(d30));
   if (pre.ei_data && pre.ei_data.payment_method) $("#edEiPm").value = pre.ei_data.payment_method;
   $("#edEi").value = pre.e_invoice === false ? "0" : "1";
+  S.edSdiOrig = null; $("#edSdi").value = (pre.entity && pre.entity.ei_code) || ""; $("#edPec").value = (pre.entity && pre.entity.certified_email) || "";
+  edSdiShow(); if (pre.entity && pre.entity.id && !S.editDoc) edSdiLoad(pre.entity.id);
   const box = $("#edItems"); box.innerHTML = itemsHead(true);
   const its = (pre.items_list && pre.items_list.length) ? pre.items_list : [null];
   for (const it of its) box.appendChild(itemRow(it, true));
@@ -2221,6 +2238,17 @@ $("#edSave").onclick = async () => {
   $("#edSave").disabled = true; showMsg("#edMsg", "");
   try {
     const entity = found.id ? await fullEntity(t.supplier ? "suppliers" : "clients", found.id) : { ...found };
+    if (t.pay && !t.supplier && $("#edEi").value === "1") {
+      const sdi = $("#edSdi").value.trim().toUpperCase(), pec = $("#edPec").value.trim();
+      if (sdi && !/^[A-Z0-9]{6,7}$/.test(sdi)) throw new ApiError("Il codice SDI deve avere 7 caratteri (6 per la PA). Per un privato senza codice scrivi 0000000.");
+      if (sdi !== (entity.ei_code || "") || pec !== (entity.certified_email || "")) {
+        entity.ei_code = sdi; entity.certified_email = pec;
+        if (found.id) {
+          try { const {id, ...rest} = entity; await api("PUT", `${C()}/entities/clients/${found.id}`, { data: rest }); toast("Codice SDI/PEC salvati anche nella scheda del cliente."); }
+          catch (e) { if (e.status === 401 || e.status === 403) throw e; toast("Codice SDI/PEC messi in fattura, ma non riesco a salvarli nel cliente: " + e.message, true); }
+        }
+      }
+    }
     const data = { type, entity, date: $("#edDate").value, visible_subject: $("#edSubject").value.trim(),
       items_list: items.map(i => ({ name:i.name, qty:i.qty, net_price:r2(i.net_price), vat:{ id:i.vat.id }, ...(i.description ? {description:i.description} : {}) })) };
     const notes = $("#edNotes").value.trim(); if (notes) data.notes = htmlText(notes);
@@ -2265,7 +2293,25 @@ $("#edSave").onclick = async () => {
   } catch (e) { showMsg("#edMsg", esc(e.message)); }
   finally { $("#edSave").disabled = false; }
 };
-$("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; });
+
+// codice SDI e PEC del cliente direttamente dalla fattura
+function edSdiShow(){
+  const t = DT($("#edType").value), on = !!t.pay && !t.supplier && $("#edEi").value === "1";
+  document.querySelectorAll(".edSdiF").forEach(e => e.classList.toggle("hidden", !on));
+}
+async function edSdiLoad(id){
+  try { const c = await fullEntity("clients", id); if (!c) return;
+    if (!$("#edSdi").value) $("#edSdi").value = c.ei_code || ""; if (!$("#edPec").value) $("#edPec").value = c.certified_email || ""; } catch (e) {}
+}
+$("#edEi").addEventListener("change", edSdiShow);
+$("#edType").addEventListener("change", edSdiShow);
+$("#edEntity").addEventListener("change", () => {
+  if (DT($("#edType").value).supplier) return;
+  const c = findByName(S.ref.clients || [], $("#edEntity").value);
+  $("#edSdi").value = ""; $("#edPec").value = "";
+  if (c && c.id) edSdiLoad(c.id);
+});
+$("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; $("#edSdi").value = c.ei_code || ""; $("#edPec").value = c.certified_email || ""; });
 
 // modello di stampa fisso per gli ordini cliente: quello che si chiama «… Contabilità»
 async function orderTemplate(){

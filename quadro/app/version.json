@@ -1,9 +1,9 @@
 {
- "version": 61,
- "notes": "Da fatturare: le voci collegate a rapportini/ordini/DDT seguono il documento (importo, data, cliente, IVA si aggiornano da soli)",
+ "version": 62,
+ "notes": "Fattura: codice SDI e PEC del cliente modificabili dalla fattura (salvati anche nel cliente). WhatsApp: se la condivisione diretta non parte (Mac) compare un secondo tasto per condividere o scaricare il PDF e aprire la chat",
  "sha256": {
-  "server.py": "d6de2150e74495ddb41c639d672c5cbb40af384e829349805ca84be3ed38a7f2",
-  "index.html": "c272dcb99032d3cdde3507846b81f322495eb47cc0ece0c8c5cf54726528addc",
+  "server.py": "60b75c558afb290a1a0da5353a170bdfc98f059957d7d60bb7f7e8493acbc159",
+  "index.html": "349374f46275485fa6a56aef9effd91aa58dcd038d7d8cecfd9a10b93c8c30ac",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
