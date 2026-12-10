@@ -2193,7 +2193,8 @@ function waLink(d, text){
   return `https://wa.me/${ph}?text=${encodeURIComponent(text)}`;
 }
 async function whatsappDoc(d){
-  // sempre il PDF, mai il link: 1) condivisione del file (iPhone, Mac)  2) altrimenti scarico il PDF e apro la chat
+  // sempre il PDF, mai il link. iPhone: condivisione con il PDF allegato.
+  // Mac: app ufficiale WhatsApp — 1) condivisione di macOS con il PDF già allegato (scegli WhatsApp)  2) apro la chat nell'app e il PDF è nei Download
   const nm = docFileName(d), one = DT(d.type).one.toLowerCase();
   const text = `${saluto()}, le invio ${one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)} di ${eur(d.amount_gross)}.`;
   let file = null;
@@ -2203,35 +2204,28 @@ async function whatsappDoc(d){
   } catch (e) {}
   if (!file) throw new ApiError("Non riesco a prendere il PDF da Fatture in Cloud: riprova tra poco.");
   const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
-  // sul Mac la condivisione di sistema spesso non ha WhatsApp: scarico il PDF e apro la chat
-  const canShare = !mac && (() => { try { return !!(navigator.canShare && navigator.canShare({files: [file]})); } catch (e) { return false; } })();
-  if (canShare) {
-    try { await navigator.share({files: [file], text}); return true; }
-    catch (e) { if (e && e.name === "AbortError") return true; }   // altro errore (es. Mac: il tocco è "scaduto" mentre scaricavo il PDF): chiedo un secondo tocco
-  }
+  const canShare = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [file]})); } catch (e) { return false; } })();
+  const share = async () => { try { await navigator.share({files: [file], text}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
+  // iPhone: il tocco è ancora valido, condivido subito
+  if (!mac && canShare && await share()) return true;
   const url = URL.createObjectURL(file);
   setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
-  const btns = [];
-  if (canShare) btns.push({label: "Condividi il PDF (scegli WhatsApp)", cls: "green", fn: async () => {
-    try { await navigator.share({files: [file], text}); } catch (e) { if (!e || e.name !== "AbortError") throw new ApiError("La condivisione non è disponibile qui: usa «Scarica il PDF e apri WhatsApp»."); } }});
   const dlPdf = () => { const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); };
   const waPhone = (waLink(d, text).match(/wa\.me\/(\d*)/) || [])[1] || "";
-  if (mac) btns.push({label: "Usa WhatsApp Web", cls: "green", fn: async () => {
-    dlPdf();
-    window.open(`https://web.whatsapp.com/send?${waPhone ? "phone=" + waPhone + "&" : ""}text=${encodeURIComponent(text)}`, "_blank", "noopener");
-    toast("PDF scaricato (cartella Download): trascinalo nella chat di WhatsApp Web.");
+  const openApp = () => { location.href = `whatsapp://send?${waPhone ? "phone=" + waPhone + "&" : ""}text=${encodeURIComponent(text)}`; };
+  const btns = [];
+  if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: "green", fn: async () => {
+    if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri la chat nell'app WhatsApp».");
   }});
-  btns.push({label: mac ? "Scarica il PDF e apri l'app WhatsApp" : "Scarica il PDF e apri WhatsApp", cls: canShare || mac ? "" : "green", fn: async () => {
+  btns.push({label: "Apri la chat nell'app WhatsApp", cls: canShare ? "" : "green", fn: async () => {
     dlPdf();
-    try { await navigator.clipboard.writeText(text); } catch (e) {}
-    // sul Mac apro l'app col link diretto (senza passare da wa.me nel browser) e solo dopo il download
-    if (mac) setTimeout(() => { location.href = `whatsapp://send${waPhone ? "?phone=" + waPhone : ""}`; }, 1200);
-    else window.open(waLink(d, text), "_blank", "noopener");
-    toast(mac ? "PDF scaricato e messaggio copiato: nella chat incolla (⌘V) e trascina il PDF." : "PDF scaricato (cartella Download): trascinalo nella chat WhatsApp.");
+    setTimeout(openApp, 800);
+    toast("Si apre la chat del cliente nell'app WhatsApp con il messaggio pronto: trascina il PDF dalla cartella Download.");
   }});
   btns.push({label: "Chiudi"});
   sheet("Invia con WhatsApp", `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
-    <p class="muted" style="font-size:13.5px">${canShare ? "Tocca «Condividi» e scegli WhatsApp: il PDF parte già allegato." : mac ? "Consigliato WhatsApp Web: scarico il PDF e apro la chat del cliente nel browser, poi trascini il PDF nella chat." : "Scarico il PDF nella cartella Download e apro la chat del cliente: poi trascina il PDF nella chat."}</p>
+    <p class="muted" style="font-size:13.5px">${canShare ? "«WhatsApp con il PDF allegato»: si apre il pannello di condivisione, scegli <b>WhatsApp</b> e poi la chat del cliente. Il PDF parte già allegato." : "Apro la chat del cliente nell'app WhatsApp con il messaggio già scritto; il PDF lo trovi nella cartella Download."}</p>
+    ${mac && canShare ? `<p class="muted" style="font-size:13px">Se WhatsApp non compare tra le app del pannello: clicca «Altro…» in fondo al pannello e attiva WhatsApp (va fatto una volta sola).</p>` : ""}
     ${d.entity && d.entity.phone ? "" : `<p class="muted" style="font-size:13px">Nella scheda del cliente non c'è il telefono: WhatsApp ti farà scegliere la chat.</p>`}`, btns);
   return true;
 }
@@ -3938,10 +3932,21 @@ async function dicoMail(d){
     files:[{name:f.name, ctype:"application/pdf", data}] });
 }
 async function dicoShare(d){
-  const f = await dicoFileObj(d);
-  if (navigator.canShare && navigator.canShare({files:[f]})) { try { await navigator.share({files:[f], text:`${saluto()}, le invio la dichiarazione di conformità - ${d.via}`}); } catch (e) {} return; }
-  const url = URL.createObjectURL(f), a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
-  toast("PDF scaricato: trascinalo nella chat di WhatsApp.");
+  const f = await dicoFileObj(d), text = `${saluto()}, le invio la dichiarazione di conformità - ${d.via}`;
+  const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
+  const canShare = (() => { try { return !!(navigator.canShare && navigator.canShare({files:[f]})); } catch (e) { return false; } })();
+  const share = async () => { try { await navigator.share({files:[f], text}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
+  if (!mac && canShare && await share()) return;
+  const url = URL.createObjectURL(f); setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+  const btns = [];
+  if (canShare) btns.push({label:"WhatsApp con il PDF allegato", cls:"green", fn: async () => { if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri l'app WhatsApp»."); }});
+  btns.push({label:"Apri l'app WhatsApp", cls: canShare ? "" : "green", fn: async () => {
+    const a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { location.href = `whatsapp://send?text=${encodeURIComponent(text)}`; }, 800);
+    toast("PDF scaricato: nell'app WhatsApp scegli la chat e trascina il PDF dalla cartella Download.");
+  }});
+  btns.push({label:"Chiudi"});
+  sheet("DiCo su WhatsApp", `<p>Il PDF <b>${esc(f.name)}</b> è pronto.</p><p class="muted" style="font-size:13.5px">${canShare ? "Scegli <b>WhatsApp</b> nel pannello di condivisione: il PDF parte già allegato." : "Scarico il PDF e apro l'app WhatsApp."}</p>`, btns);
 }
 // ---------- CANTIERI ----------
 S.cant = { items:null, cur:null, filt:"in_corso" };
