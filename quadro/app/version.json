@@ -1,9 +1,9 @@
 {
- "version": 76,
- "notes": "WhatsApp dal Mac: PDF inviato tramite il Comando Rapido \u00abQuadro WhatsApp\u00bb",
+ "version": 77,
+ "notes": "Cassa: l'incasso registrato sparisce subito dall'elenco. Prima nota: ultimi movimenti in alto",
  "sha256": {
-  "server.py": "366b877ad3756a3b3fa889e0e373a02e5ab2032854bd2c50e3c3cbc808a4f653",
-  "index.html": "b6188344709a1beef2cefa5314f1691b3ad5fb2c3e082f81a4b97cc96376902e",
+  "server.py": "840a1fe335203e892254e63938c8ee578675051094d9278a48ead863654a2ce5",
+  "index.html": "df1c4b71434d62d96e290ade8c92a4414c912d381285b0eb1e6a288987477b23",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

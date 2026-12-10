@@ -1715,7 +1715,7 @@ async function renderPn(){
   const [from, to] = monthRange(S.month);
   $("#pnTable").innerHTML = `<div class="loading">Carico…</div>`;
   const j = await api("GET", `${C()}/cashbook?${new URLSearchParams({date_from:from, date_to:to})}`);
-  let rows = (j.data || []).slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  let rows = (j.data || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || String(b.id || "").localeCompare(String(a.id || ""), undefined, {numeric:true}));   // ultimi movimenti in alto
   const outT = rows.reduce((s, r) => s + r2(r.amount_out), 0), inT = rows.reduce((s, r) => s + r2(r.amount_in), 0);
   const pur = rows.filter(r => r.kind === "received_document" || (r.document && r.document.type === "expense"));
   $("#pnKpis").innerHTML = `
@@ -2803,8 +2803,12 @@ async function undoCollected(d){
   return true;
 }
 function afterPayChange(){
-  if (S.tab === "home") renderHome(true).catch(() => {});
+  // la pagina Cassa si chiama "cassa" (renderHome), la Home vera "home" (renderToday)
+  S.recv = null;
+  if (S.tab === "cassa") renderHome(true).catch(() => {});
+  else if (S.tab === "home") renderToday(true).catch(() => {});
   else if (S.tab === "doc") renderDocs().catch(() => {});
+  else if (S.tab === "pn") renderPn().catch(() => {});
 }
 // ---------- tabelle larghe: scorrono di lato invece di uscire ----------
 (function(){ const wrap = () => document.querySelectorAll("main table").forEach(t => { if (!t.parentElement.classList.contains("tscroll")) { const d = document.createElement("div"); d.className = "tscroll"; t.replaceWith(d); d.appendChild(t); } });
