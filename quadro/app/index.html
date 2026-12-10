@@ -2235,8 +2235,8 @@ async function openEditor(pre, title, editDoc){
   $("#edDue").value = firstDue || iso(endOfMonth(d30));
   if (pre.ei_data && pre.ei_data.payment_method) $("#edEiPm").value = pre.ei_data.payment_method;
   $("#edEi").value = pre.e_invoice === false ? "0" : "1";
-  edCliFill(pre.entity || {});
-  edSdiShow(); if (pre.entity && pre.entity.id && !S.editDoc) edSdiLoad(pre.entity.id);
+  edCliFill(pre.entity || {}); edCliLoaded = pre.entity && pre.entity.id ? pre.entity.id : null;
+  edSdiShow(); if (pre.entity && pre.entity.id) edSdiLoad(pre.entity.id);
   const box = $("#edItems"); box.innerHTML = itemsHead(true);
   const its = (pre.items_list && pre.items_list.length) ? pre.items_list : [null];
   for (const it of its) box.appendChild(itemRow(it, true));
@@ -2274,6 +2274,7 @@ $("#edSave").onclick = async () => {
       const einv = !!t.pay && $("#edEi").value === "1";
       const g = id => $(id).value.trim(), up = ["#edProv","#edCf","#edSdi"];
       const val = Object.fromEntries(ED_CLI.map(([id, k]) => [k, up.includes(id) ? g(id).toUpperCase() : g(id)]));
+      for (const [, k] of ED_CLI) if (!val[k] && entity[k]) val[k] = entity[k];   // campo vuoto = tengo quello della rubrica, non lo cancello
       const miss = [];
       if (!val.address_street) miss.push("indirizzo"); if (!val.address_postal_code) miss.push("CAP"); if (!val.address_city) miss.push("città");
       if (!val.tax_code && !val.vat_number) miss.push("codice fiscale o partita IVA");
@@ -2358,7 +2359,7 @@ async function edCliSaveNow(silent){
   const c = findByName(S.ref.clients || [], name) || (S.edEntity && S.edEntity.id && (S.edEntity.name || "").trim() === name ? S.edEntity : null);
   if (!c || !c.id) throw new ApiError("Scegli prima il cliente dalla lista (o crealo con «+ Nuovo»).");
   const full = await fullEntity("clients", c.id), g = id => $(id).value.trim(), up = ["#edProv","#edCf","#edSdi"];
-  for (const [id, k] of ED_CLI) full[k] = up.includes(id) ? g(id).toUpperCase() : g(id);
+  for (const [id, k] of ED_CLI) { const x = up.includes(id) ? g(id).toUpperCase() : g(id); if (x) full[k] = x; }
   if (full.vat_number && !/^\d{11}$/.test(full.vat_number)) throw new ApiError("La partita IVA deve avere 11 cifre.");
   if (full.ei_code && !/^[A-Z0-9]{6,7}$/.test(full.ei_code)) throw new ApiError("Il codice SDI deve avere 7 caratteri (6 per la PA).");
   const {id, ...rest} = full;
@@ -2370,12 +2371,17 @@ $("#edCliSave").onclick = async () => { $("#edCliSave").disabled = true; try { a
 document.addEventListener("input", e => { if (e.target.closest(".edCliBox")) $("#edCliHint").textContent = "modificati: si salvano in rubrica anche col documento"; });
 $("#edEi").addEventListener("change", edSdiShow);
 $("#edType").addEventListener("change", edSdiShow);
-$("#edEntity").addEventListener("change", () => {
+let edCliLoaded = null;
+function edEntityPicked(force){
   if (DT($("#edType").value).supplier) return;
   const c = findByName(S.ref.clients || [], $("#edEntity").value);
-  edCliClear();
-  if (c && c.id) edSdiLoad(c.id);
-});
+  const id = c && c.id ? c.id : null;
+  if (!force && id === edCliLoaded) return;
+  edCliLoaded = id;
+  if (id) { edCliClear(); edSdiLoad(id); }
+}
+$("#edEntity").addEventListener("change", () => edEntityPicked(false));
+$("#edEntity").addEventListener("input", () => edEntityPicked(false));
 $("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; edCliFill(c); });
 
 // modello di stampa fisso per gli ordini cliente: quello che si chiama «… Contabilità»
