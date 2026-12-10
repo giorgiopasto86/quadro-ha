@@ -2205,7 +2205,8 @@ async function whatsappDoc(d){
   if (!file) throw new ApiError("Non riesco a prendere il PDF da Fatture in Cloud: riprova tra poco.");
   const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
   const canShare = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [file]})); } catch (e) { return false; } })();
-  const share = async () => { try { await navigator.share({files: [file], text}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
+  // solo il file: con file + testo WhatsApp tiene il testo e scarta il PDF. Il messaggio va negli appunti.
+  const share = async () => { try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {} try { await navigator.share({files: [file]}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
   // iPhone: il tocco è ancora valido, condivido subito
   if (!mac && canShare && await share()) return true;
   const url = URL.createObjectURL(file);
@@ -2224,7 +2225,7 @@ async function whatsappDoc(d){
   }});
   btns.push({label: "Chiudi"});
   sheet("Invia con WhatsApp", `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
-    <p class="muted" style="font-size:13.5px">${canShare ? "«WhatsApp con il PDF allegato»: si apre il pannello di condivisione, scegli <b>WhatsApp</b> e poi la chat del cliente. Il PDF parte già allegato." : "Apro la chat del cliente nell'app WhatsApp con il messaggio già scritto; il PDF lo trovi nella cartella Download."}</p>
+    <p class="muted" style="font-size:13.5px">${canShare ? "«WhatsApp con il PDF allegato»: si apre il pannello di condivisione, scegli <b>WhatsApp</b> e poi la chat del cliente: parte il PDF. Il messaggio è già copiato, se vuoi incollalo nella chat (⌘V)." : "Apro la chat del cliente nell'app WhatsApp con il messaggio già scritto; il PDF lo trovi nella cartella Download."}</p>
     ${mac && canShare ? `<p class="muted" style="font-size:13px">Se WhatsApp non compare tra le app del pannello: clicca «Altro…» in fondo al pannello e attiva WhatsApp (va fatto una volta sola).</p>` : ""}
     ${d.entity && d.entity.phone ? "" : `<p class="muted" style="font-size:13px">Nella scheda del cliente non c'è il telefono: WhatsApp ti farà scegliere la chat.</p>`}`, btns);
   return true;
@@ -3935,7 +3936,7 @@ async function dicoShare(d){
   const f = await dicoFileObj(d), text = `${saluto()}, le invio la dichiarazione di conformità - ${d.via}`;
   const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
   const canShare = (() => { try { return !!(navigator.canShare && navigator.canShare({files:[f]})); } catch (e) { return false; } })();
-  const share = async () => { try { await navigator.share({files:[f], text}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
+  const share = async () => { try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {} try { await navigator.share({files:[f]}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
   if (!mac && canShare && await share()) return;
   const url = URL.createObjectURL(f); setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
   const btns = [];
@@ -3946,7 +3947,7 @@ async function dicoShare(d){
     toast("PDF scaricato: nell'app WhatsApp scegli la chat e trascina il PDF dalla cartella Download.");
   }});
   btns.push({label:"Chiudi"});
-  sheet("DiCo su WhatsApp", `<p>Il PDF <b>${esc(f.name)}</b> è pronto.</p><p class="muted" style="font-size:13.5px">${canShare ? "Scegli <b>WhatsApp</b> nel pannello di condivisione: il PDF parte già allegato." : "Scarico il PDF e apro l'app WhatsApp."}</p>`, btns);
+  sheet("DiCo su WhatsApp", `<p>Il PDF <b>${esc(f.name)}</b> è pronto.</p><p class="muted" style="font-size:13.5px">${canShare ? "Scegli <b>WhatsApp</b> nel pannello di condivisione: parte il PDF. Il messaggio è copiato, se vuoi incollalo nella chat." : "Scarico il PDF e apro l'app WhatsApp."}</p>`, btns);
 }
 // ---------- CANTIERI ----------
 S.cant = { items:null, cur:null, filt:"in_corso" };

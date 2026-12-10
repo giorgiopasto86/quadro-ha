@@ -1,9 +1,9 @@
 {
- "version": 74,
- "notes": "WhatsApp: si apre l'app ufficiale, anche dal Mac, con il PDF allegato dal pannello di condivisione",
+ "version": 75,
+ "notes": "WhatsApp: ora parte il PDF (il messaggio va negli appunti)",
  "sha256": {
-  "server.py": "ea63e208fa0c429a29fcaf80cdcfb4d8230843f0abfbe777ee687199544d8bbc",
-  "index.html": "9278803efeda10735dae19b4c8331ec2dddb8f778cc19066754ad0fd8e748c42",
+  "server.py": "c87673a07c5a4c087a203651204cd0a085c9b1365cf013bc3fb931e12203fb2e",
+  "index.html": "e88fffdff19424d89d4b464c2a8a9d13a4f31dbe32e5ce71b6751cc19846bb3c",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
