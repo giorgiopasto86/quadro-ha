@@ -1,9 +1,9 @@
 {
- "version": 72,
- "notes": "Mail e WhatsApp: Buongiorno o Buonasera in base all'ora. WhatsApp dal Mac: WhatsApp Web consigliato, app aperta senza bloccarsi",
+ "version": 73,
+ "notes": "Barra laterale riordinata: Oggi, Lavori e clienti, Fornitori, Conti; tolta Casa Pastorelli",
  "sha256": {
-  "server.py": "06664833612990c90332e68f15d49df5608f3b0a01759c94c3edc3e9432ed1f3",
-  "index.html": "b5765bf7a1ffcc2d401cf1f6db7adb88d689754105645d6ba00857688820608d",
+  "server.py": "9071f58dcc1b444dc44e9d88c6aa5b528632f1fc0cb60bc469a48019eb161312",
+  "index.html": "4d5d7ad85695393db7236a131e8fe395d6b572f5141d139700f52bdf4910f373",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
