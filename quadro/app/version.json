@@ -1,9 +1,9 @@
 {
- "version": 75,
- "notes": "WhatsApp: ora parte il PDF (il messaggio va negli appunti)",
+ "version": 76,
+ "notes": "WhatsApp dal Mac: PDF inviato tramite il Comando Rapido \u00abQuadro WhatsApp\u00bb",
  "sha256": {
-  "server.py": "c87673a07c5a4c087a203651204cd0a085c9b1365cf013bc3fb931e12203fb2e",
-  "index.html": "e88fffdff19424d89d4b464c2a8a9d13a4f31dbe32e5ce71b6751cc19846bb3c",
+  "server.py": "366b877ad3756a3b3fa889e0e373a02e5ab2032854bd2c50e3c3cbc808a4f653",
+  "index.html": "b6188344709a1beef2cefa5314f1691b3ad5fb2c3e082f81a4b97cc96376902e",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
