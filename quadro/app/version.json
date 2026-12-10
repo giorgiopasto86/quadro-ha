@@ -1,9 +1,9 @@
 {
- "version": 70,
- "notes": "Codice fiscale e dati del cliente: non si perdono pi\u00f9 salvando un documento",
+ "version": 71,
+ "notes": "CAP: citt\u00e0 e provincia si compilano da sole. Fatture: nel PDF compaiono le coordinate per il bonifico",
  "sha256": {
-  "server.py": "ef7d45e95774ff8653ce7340871f73173b0071ad1196be1edaf486e74a523e26",
-  "index.html": "d973ff07f96b518d9ac4d2239c8f8bb30bfd1ebb5d49de73e539f61015c9a7a9",
+  "server.py": "c505e569bc6890c24689a727cd2ccb415552f27a9cd72922ce4df57d9166bf18",
+  "index.html": "60f40e9e7ff1cdcd2ef990936ca8c853c4e291e9676d5422011826d8a606d4dc",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

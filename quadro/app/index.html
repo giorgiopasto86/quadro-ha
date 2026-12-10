@@ -1254,6 +1254,42 @@ async function api(method, path, body){
   const e = new ApiError(m); e.status = r.status; throw e;
 }
 const C = () => `/c/${S.conf.company_id}`;
+// CAP -> città e provincia: si compila da solo appena scrivi 5 cifre
+const CAPS = {};
+async function capFill(capSel, citySel, provSel){
+  const cap = ($(capSel).value || "").replace(/\D/g, "");
+  if (cap.length !== 5) return;
+  try {
+    if (!CAPS[cap]) { const r = await fetch("api/cap/" + cap); CAPS[cap] = r.ok ? ((await r.json()).data || []) : []; }
+  } catch (e) { return; }
+  const list = CAPS[cap]; if (!list.length) return;
+  const city = $(citySel), prov = $(provSel);
+  const dl = "capCities";
+  if (!$("#" + dl)) { const d = document.createElement("datalist"); d.id = dl; document.body.appendChild(d); }
+  $("#" + dl).innerHTML = list.map(x => `<option value="${esc(x.city)}">${esc(x.prov)}</option>`).join("");
+  city.setAttribute("list", dl);
+  const known = list.find(x => x.city.toLowerCase() === (city.value || "").trim().toLowerCase());
+  if (list.length === 1 && (!city.value.trim() || city.dataset.auto === "1")) { city.value = list[0].city; city.dataset.auto = "1"; }
+  const pick = known || (list.length === 1 ? list[0] : null);
+  const provs = [...new Set(list.map(x => x.prov))];
+  if (prov && (!prov.value.trim() || prov.dataset.auto === "1")) {
+    const pv = pick ? pick.prov : (provs.length === 1 ? provs[0] : "");
+    if (pv) { prov.value = pv; prov.dataset.auto = "1"; }
+  }
+  if (list.length > 1 && !known) toast(`CAP ${cap}: ${list.length} comuni, scegli la città dai suggerimenti.`);
+}
+document.addEventListener("input", e => {
+  const id = e.target.id;
+  if (id === "edCap") capFill("#edCap", "#edCity", "#edProv");
+  else if (id === "ncCap") capFill("#ncCap", "#ncCity", "#ncProv");
+  else if (id === "edCity" || id === "ncCity" || id === "edProv" || id === "ncProv") e.target.dataset.auto = "";
+  if (id === "edCity" || id === "ncCity") {   // città scelta tra più comuni dello stesso CAP: metto la sua provincia
+    const cap = ((id === "edCity" ? $("#edCap") : $("#ncCap")).value || "").replace(/\D/g, "");
+    const hit = (CAPS[cap] || []).find(x => x.city.toLowerCase() === e.target.value.trim().toLowerCase());
+    const pv = id === "edCity" ? $("#edProv") : $("#ncProv");
+    if (hit && pv && (!pv.value.trim() || pv.dataset.auto === "1")) { pv.value = hit.prov; pv.dataset.auto = "1"; }
+  }
+});
 async function listAll(path, params){
   const out = []; let page = 1, last = 1;
   do {
@@ -1899,6 +1935,13 @@ async function loadRef(force){
   return S.ref;
 }
 async function loadSuppliers(){ if (!S.suppliers) S.suppliers = await listAll(`${C()}/entities/suppliers`, {fields:"id,name,vat_number"}); return S.suppliers; }
+// coordinate bancarie dal metodo di pagamento di Fatture in Cloud (campi banca o righe «IBAN», «Banca», «Intestatario»)
+function pmBank(pm){
+  if (!pm) return {};
+  const det = pm.details || [], f = rx => (det.find(d => rx.test(d.title || "")) || {}).description || "";
+  const iban = (pm.bank_iban || f(/iban/i) || (det.map(d => d.description || "").join(" ").match(/\bIT\s?\d{2}(?:\s?[A-Z0-9]){23}\b/i) || [""])[0]).replace(/\s/g, "").toUpperCase();
+  return { iban, name: pm.bank_name || f(/banca|istituto/i), beneficiary: pm.bank_beneficiary || f(/intestat|beneficiar/i) };
+}
 const vatOf = id => (S.ref.vats || []).find(v => v.id === Number(id));
 const vatLabel = v => v ? `${Number(v.value)}%${v.description ? " " + v.description : ""}` : "";
 const findByName = (list, name) => (list || []).find(x => (x.name || "").trim().toLowerCase() === name.trim().toLowerCase());
@@ -2296,9 +2339,16 @@ $("#edSave").onclick = async () => {
     const notes = $("#edNotes").value.trim(); if (notes) data.notes = htmlText(notes);
     if (!S.editDoc && type === "order") { const tp = S.edTpl || await orderTemplate(); if (tp) data.template = { id: tp.id }; }   // ordini sempre col modello «Contabilità»
     if (t.pay) {
-      const pmId = Number($("#edPayMethod").value); if (pmId) data.payment_method = { id: pmId };
+      const pmId = Number($("#edPayMethod").value);
+      const pm = (S.ref.pms || []).find(m => m.id === pmId);
+      if (pmId) { data.payment_method = pm ? { ...pm } : { id: pmId }; data.show_payment_method = true; }   // stampa modalità e coordinate bancarie nel PDF
+      if (pm && /bonific/i.test(pm.name || "") && !pmBank(pm).iban) toast(`Il metodo «${pm.name}» in Fatture in Cloud non ha l'IBAN: aggiungilo in Impostazioni → Metodi di pagamento, sennò nel PDF non compare.`, true);
       data.e_invoice = $("#edEi").value === "1";
-      if (data.e_invoice) data.ei_data = { payment_method: $("#edEiPm").value };
+      if (data.e_invoice) {
+        data.ei_data = { payment_method: $("#edEiPm").value };
+        const bk = pmBank(pm);
+        if (bk.iban) Object.assign(data.ei_data, { bank_iban: bk.iban }, bk.name ? { bank_name: bk.name } : {}, bk.beneficiary ? { bank_beneficiary: bk.beneficiary } : {});
+      }
     }
     if (t.pay || t.payList) {
       // Fatture in Cloud vuole la rata anche negli ordini cliente: una sola rata pari al totale
