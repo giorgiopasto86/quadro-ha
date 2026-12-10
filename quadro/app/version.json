@@ -1,9 +1,9 @@
 {
- "version": 67,
- "notes": "WhatsApp dal Mac: niente condivisione di sistema; scarica il PDF e apre la chat del cliente (app WhatsApp o WhatsApp Web)",
+ "version": 68,
+ "notes": "Su iPhone la descrizione della riga sta subito sotto il titolo",
  "sha256": {
-  "server.py": "e25374472dbb927d146341b8a0e93da847c17a2e33f06908f4de41ac7d6b04b3",
-  "index.html": "19da05451909046f0b02247017d6e0e4c47e29cca181e0255f4b802ed282e7ae",
+  "server.py": "3454afb2f75f50d34f28838925bf335b56c2066d3a7e8fbdc5e502206fed30cc",
+  "index.html": "c73883dc4b1767e88dd676e43185031bb5f3170ac8ad56efb238af114187483f",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
