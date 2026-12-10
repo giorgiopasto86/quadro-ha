@@ -2139,12 +2139,13 @@ function sdiLockedNote(d){
     ["sent","pending","processing","accepted","manual_accepted","not_delivered","no_response"].includes(d.ei_status);
   return locked ? `<span>Modifica</span><span class="muted">Già inviata allo SdI: non si può più modificare. Per correggerla serve una nota di credito.</span>` : "";
 }
+const saluto = () => new Date().getHours() < 14 ? "Buongiorno" : "Buonasera";   // messaggi ai clienti: buongiorno fino alle 14, poi buonasera
 function docFileName(d){ return `${DT(d.type).one} ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date).replace(/\//g, "-")}`.replace(/\s+/g, " ").trim(); }
 async function emailDoc(d){
   if (mailReady()) {
     let e = {}; try { e = (await api("GET", `${C()}/issued_documents/${d.id}/email`)).data || {}; } catch (err) {}
     const nm = docFileName(d);
-    const who = (d.entity && d.entity.name) ? `Gentile ${d.entity.name},` : "Buongiorno,";
+    const who = (d.entity && d.entity.name) ? `${saluto()} ${d.entity.name},` : `${saluto()},`;
     const bodyTxt = `${who}\nin allegato la nostra ${DT(d.type).one.toLowerCase()} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)}.\n\nCordiali saluti`;
     composeMail("new", { title: "Invia " + DT(d.type).one.toLowerCase(), to: e.recipient_email || (d.entity && d.entity.email) || "",
       subject: String(e.subject || "").replace(/\{\{[^}]*\}\}/g, "").trim() || `Nostra ${DT(d.type).one.toLowerCase()} n. ${d.number ?? ""}${d.numeration || ""}`, body: bodyTxt,
@@ -2184,7 +2185,7 @@ function waLink(d, text){
 async function whatsappDoc(d){
   // sempre il PDF, mai il link: 1) condivisione del file (iPhone, Mac)  2) altrimenti scarico il PDF e apro la chat
   const nm = docFileName(d), one = DT(d.type).one.toLowerCase();
-  const text = `Buongiorno, le invio ${one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)} di ${eur(d.amount_gross)}.`;
+  const text = `${saluto()}, le invio ${one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)} di ${eur(d.amount_gross)}.`;
   let file = null;
   try {
     const r = await fetch(`api/mail/docpdf?id=${d.id}&name=${encodeURIComponent(nm)}`);
@@ -2203,20 +2204,24 @@ async function whatsappDoc(d){
   const btns = [];
   if (canShare) btns.push({label: "Condividi il PDF (scegli WhatsApp)", cls: "green", fn: async () => {
     try { await navigator.share({files: [file], text}); } catch (e) { if (!e || e.name !== "AbortError") throw new ApiError("La condivisione non è disponibile qui: usa «Scarica il PDF e apri WhatsApp»."); } }});
-  btns.push({label: "Scarica il PDF e apri WhatsApp", cls: canShare ? "" : "green", fn: async () => {
-    const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-    window.open(waLink(d, text), "_blank", "noopener");
-    toast("PDF scaricato (cartella Download): trascinalo nella chat WhatsApp.");
-  }});
-  if (mac) btns.push({label: "Usa WhatsApp Web", fn: async () => {
-    const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-    const ph = (waLink(d, text).match(/wa\.me\/(\d*)/) || [])[1] || "";
-    window.open(`https://web.whatsapp.com/send?${ph ? "phone=" + ph + "&" : ""}text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  const dlPdf = () => { const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); };
+  const waPhone = (waLink(d, text).match(/wa\.me\/(\d*)/) || [])[1] || "";
+  if (mac) btns.push({label: "Usa WhatsApp Web", cls: "green", fn: async () => {
+    dlPdf();
+    window.open(`https://web.whatsapp.com/send?${waPhone ? "phone=" + waPhone + "&" : ""}text=${encodeURIComponent(text)}`, "_blank", "noopener");
     toast("PDF scaricato (cartella Download): trascinalo nella chat di WhatsApp Web.");
+  }});
+  btns.push({label: mac ? "Scarica il PDF e apri l'app WhatsApp" : "Scarica il PDF e apri WhatsApp", cls: canShare || mac ? "" : "green", fn: async () => {
+    dlPdf();
+    try { await navigator.clipboard.writeText(text); } catch (e) {}
+    // sul Mac apro l'app col link diretto (senza passare da wa.me nel browser) e solo dopo il download
+    if (mac) setTimeout(() => { location.href = `whatsapp://send${waPhone ? "?phone=" + waPhone : ""}`; }, 1200);
+    else window.open(waLink(d, text), "_blank", "noopener");
+    toast(mac ? "PDF scaricato e messaggio copiato: nella chat incolla (⌘V) e trascina il PDF." : "PDF scaricato (cartella Download): trascinalo nella chat WhatsApp.");
   }});
   btns.push({label: "Chiudi"});
   sheet("Invia con WhatsApp", `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
-    <p class="muted" style="font-size:13.5px">${canShare ? "Tocca «Condividi» e scegli WhatsApp: il PDF parte già allegato." : "Scarico il PDF nella cartella Download e apro la chat del cliente: poi trascina il PDF nella chat."}</p>
+    <p class="muted" style="font-size:13.5px">${canShare ? "Tocca «Condividi» e scegli WhatsApp: il PDF parte già allegato." : mac ? "Consigliato WhatsApp Web: scarico il PDF e apro la chat del cliente nel browser, poi trascini il PDF nella chat." : "Scarico il PDF nella cartella Download e apro la chat del cliente: poi trascina il PDF nella chat."}</p>
     ${d.entity && d.entity.phone ? "" : `<p class="muted" style="font-size:13px">Nella scheda del cliente non c'è il telefono: WhatsApp ti farà scegliere la chat.</p>`}`, btns);
   return true;
 }
@@ -3919,12 +3924,12 @@ async function dicoMail(d){
   let to = "";
   if (d.client_id) { try { to = ((await api("GET", `${C()}/entities/clients/${d.client_id}`)).data || {}).email || ""; } catch (e) {} }
   composeMail("new", { title:"Invia DiCo", to, subject:`Dichiarazione di conformità impianto elettrico - ${d.via}${d.cat_sub ? " Sub. " + d.cat_sub : ""}`,
-    body:`Gentile ${d.committente},\nin allegato la dichiarazione di conformità dell'impianto elettrico (D.M. 37/08) di ${d.via}, ${d.comune}.\n\nCordiali saluti`,
+    body:`${saluto()} ${d.committente},\nin allegato la dichiarazione di conformità dell'impianto elettrico (D.M. 37/08) di ${d.via}, ${d.comune}.\n\nCordiali saluti`,
     files:[{name:f.name, ctype:"application/pdf", data}] });
 }
 async function dicoShare(d){
   const f = await dicoFileObj(d);
-  if (navigator.canShare && navigator.canShare({files:[f]})) { try { await navigator.share({files:[f], text:`Dichiarazione di conformità - ${d.via}`}); } catch (e) {} return; }
+  if (navigator.canShare && navigator.canShare({files:[f]})) { try { await navigator.share({files:[f], text:`${saluto()}, le invio la dichiarazione di conformità - ${d.via}`}); } catch (e) {} return; }
   const url = URL.createObjectURL(f), a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
   toast("PDF scaricato: trascinalo nella chat di WhatsApp.");
 }
