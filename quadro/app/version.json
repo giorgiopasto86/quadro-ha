@@ -1,9 +1,9 @@
 {
- "version": 68,
- "notes": "Su iPhone la descrizione della riga sta subito sotto il titolo",
+ "version": 69,
+ "notes": "Nuova sezione Offerte fornitori: archivio delle offerte ricevute con PDF, stato e ricerca",
  "sha256": {
-  "server.py": "3454afb2f75f50d34f28838925bf335b56c2066d3a7e8fbdc5e502206fed30cc",
-  "index.html": "c73883dc4b1767e88dd676e43185031bb5f3170ac8ad56efb238af114187483f",
+  "server.py": "d66789cb46c67e92c122a1964cb2dcd0a587a94f59fa59d6e52504c10af343df",
+  "index.html": "86d32ca7a22ecc74323d6b3c1d0be83a84894d7bc40d1473c71c3922d18a6fbf",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "dd15a6e639c97d53fc0dbd2ac3fbc76f2df5fbbf3e7ed8778b35a88b3ed19157",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

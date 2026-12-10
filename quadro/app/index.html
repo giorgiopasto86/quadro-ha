@@ -618,6 +618,7 @@ body:not(.in-ha) .haonly{display:none!important}
     <button data-tab="pn" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg><span class="nl">Prima nota</span></button>
     <div class="ngrp">Lavoro</div>
     <button data-tab="cant"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20M4 20V10l8-6 8 6v10M9 20v-6h6v6"/></svg><span class="nl">Cantieri</span></button>
+    <button data-tab="off" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="nl">Offerte fornitori</span></button>
     <button data-tab="doc" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
     <button data-tab="cli" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span class="nl">Clienti</span></button>
     <div class="nfill"></div>
@@ -974,6 +975,13 @@ body:not(.in-ha) .haonly{display:none!important}
     </div>
     <div id="cantCard" class="hidden"></div>
   </section>
+  <section id="tab-off" class="hidden">
+    <div id="offMsg"></div>
+    <div class="bar"><h2 style="margin:0;font-size:22px">Offerte fornitori</h2><span class="spacer"></span><button class="btn primary" id="offNew">+ Nuova offerta</button></div>
+    <input type="search" id="offQ" placeholder="Cerca per fornitore, oggetto, cliente, articolo…" style="width:100%;font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
+    <div class="chips" id="offFilt" style="margin:0 0 14px"></div>
+    <div class="card"><div id="offList"><div class="loading">Carico…</div></div></div>
+  </section>
   <section id="tab-cli" class="hidden">
     <div id="cliMsg"></div>
     <div class="card" id="cliListCard">
@@ -1185,7 +1193,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 67;
+const APP_VERSION = 69;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1281,8 +1289,8 @@ function setTab(t){
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const mb = document.querySelector(`#nav button[data-tab="${navT}"]`); $("#navMore").classList.toggle("on", !!(mb && mb.classList.contains("more")));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant","apr"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant","apr"].includes(t));
+  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant","apr","off"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant","apr","off"].includes(t));
   refresh();
 }
 // Dentro Home Assistant la pagina sta in un riquadro che può essere più alto della parte visibile
@@ -1344,6 +1352,7 @@ async function refresh(force){
   if (S.tab === "memo") { try { await renderMemo(force); } catch (e) { showMsg("#memoMsg", esc(e.message)); } return; }
   if (S.tab === "apr") { try { await renderApr(force); } catch (e) { showMsg("#aprMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
+  if (S.tab === "off") { try { await renderOff(force); } catch (e) { showMsg("#offMsg", esc(e.message)); } return; }
   if (S.tab === "cant") { try { await renderCant(force); } catch (e) { showMsg("#cantMsg", esc(e.message)); } return; }
   if (S.tab === "mail") { try { await renderMail(force); } catch (e) { showMsg("#mailMsg", esc(e.message)); } return; }
   if (!S.conf.has_token || !S.conf.company_id) { if (S.tab !== "set") { setTab("set"); } else renderSettings(); return; }
@@ -1774,13 +1783,13 @@ $("#statoRestore").onclick = async () => {
   const st = ST.last || await (await fetch("api/stato", {cache: "no-store"})).json();
   if (!st.copie.length) return toast("Non ci sono ancora copie.", true);
   const close = sheet("Recupera da una copia", `<p class="muted" style="margin-top:0">Rimette l'elenco com'era quel giorno. Prima Quadro salva una copia di com'è adesso, così puoi sempre tornare indietro.</p>
-    <div class="grid"><label class="f">Cosa <select id="rsCosa"><option value="promemoria">Promemoria</option><option value="agenda">Agenda</option><option value="cantieri">Cantieri</option><option value="aperte">Da fatturare</option></select></label>
+    <div class="grid"><label class="f">Cosa <select id="rsCosa"><option value="promemoria">Promemoria</option><option value="agenda">Agenda</option><option value="cantieri">Cantieri</option><option value="aperte">Da fatturare</option><option value="offerte">Offerte fornitori</option></select></label>
     <label class="f">Com'era il <select id="rsGiorno">${st.copie.map(c => `<option value="${esc(c)}">${esc(c.length === 10 ? new Date(c + "T12:00").toLocaleDateString("it-IT", {weekday: "short", day: "2-digit", month: "2-digit"}) : "prima del ripristino delle " + c.slice(-6, -4) + ":" + c.slice(-4, -2) + " del " + c.slice(8, 10) + "/" + c.slice(5, 7))}</option>`).join("")}</select></label></div>`,
     [{label: "Annulla"}, {label: "Recupera", cls: "primary", fn: async () => {
       const r = await fetch("api/storico/ripristina", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({giorno: $("#rsGiorno").value, cosa: $("#rsCosa").value})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { toast(j.error || "Non riuscito", true); return true; }
-      toast(`Recuperato: ${j.n} voci.`); M.items = null; A.items = null; renderStato();
+      toast(`Recuperato: ${j.n} voci.`); M.items = null; A.items = null; OF.items = null; renderStato();
     }}]);
 };
 async function renderSettings(){
@@ -3866,6 +3875,105 @@ async function dicoShare(d){
 // ---------- CANTIERI ----------
 S.cant = { items:null, cur:null, filt:"in_corso" };
 const CANT_ST = { in_corso:"In corso", attesa:"In attesa", finito:"Finito" };
+// ---------- OFFERTE FORNITORI ----------
+const OFF_ST = { attesa:"Da decidere", accettata:"Accettata", scartata:"Scartata" };
+const OF = { items:null, filt:"attesa", q:"" };
+async function offApi(method, path, body){
+  const r = await fetch("api/offerte" + path, method === "GET" ? {cache:"no-store"} : {method, headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
+  if (r.status === 401) { showLogin(); throw new ApiError("login"); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(j.error || `Errore ${r.status}`); return j.data;
+}
+async function renderOff(force){
+  showMsg("#offMsg", "");
+  if (!OF.items || force) { $("#offList").innerHTML = `<div class="loading">Carico le offerte…</div>`; OF.items = await offApi("GET", ""); }
+  const counts = {}; for (const o of OF.items) counts[o.stato] = (counts[o.stato] || 0) + 1;
+  $("#offFilt").innerHTML = [...Object.entries(OFF_ST), ["tutte","Tutte"]].map(([k, l]) => `<button class="chip ${OF.filt === k ? "on" : ""}" data-of="${k}">${l}${k !== "tutte" && counts[k] ? " · " + counts[k] : ""}</button>`).join("");
+  const q = OF.q.toLowerCase(), today = todayIso();
+  const list = OF.items.filter(o => (OF.filt === "tutte" || o.stato === OF.filt) && (!q || [o.fornitore, o.numero, o.oggetto, o.per, o.note, ...(o.righe || []).map(r => r.codice + " " + r.descrizione)].join(" ").toLowerCase().includes(q)))
+    .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.updated || "").localeCompare(a.updated || ""));
+  $("#offList").innerHTML = list.length ? `<table><thead><tr><th>Data</th><th>Fornitore / oggetto</th><th class="num">Importo</th></tr></thead><tbody>${list.map(o => `<tr class="click" data-oid="${esc(o.id)}">
+      <td style="white-space:nowrap">${dIt(o.data)}</td>
+      <td><b>${esc(o.fornitore)}</b>${o.numero ? ` <span class="muted">n. ${esc(o.numero)}</span>` : ""} <span class="cst ${o.stato === "accettata" ? "in_corso" : o.stato === "scartata" ? "finito" : "attesa"}">${OFF_ST[o.stato] || ""}</span>
+        <div style="font-size:13.5px">${esc(o.oggetto || "")}${o.per ? ` <span class="muted">· per ${esc(o.per)}</span>` : ""}</div>
+        ${o.validita ? `<div class="muted" style="font-size:12.5px">valida fino al ${dIt(o.validita)}${o.stato === "attesa" && o.validita < today ? ` <span class="tag late">scaduta</span>` : ""}</div>` : ""}</td>
+      <td class="num">${o.importo ? eur(o.importo) : "—"}${o.importo ? `<div class="muted" style="font-size:11.5px">+ IVA</div>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">${q ? "Nessuna offerta trovata." : OF.items.length ? "Nessuna offerta in questo elenco." : "Ancora nessuna offerta. Premi «+ Nuova offerta» e allega il PDF del fornitore."}</div>`;
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-of]"); if (f) { OF.filt = f.dataset.of; renderOff().catch(err => showMsg("#offMsg", esc(err.message))); return; }
+  const r = e.target.closest("[data-oid]"); if (r) { const o = (OF.items || []).find(x => x.id === r.dataset.oid); if (o) offOpen(o); }
+});
+$("#offQ").addEventListener("input", () => { OF.q = $("#offQ").value.trim(); renderOff().catch(() => {}); });
+$("#offNew").onclick = () => offEdit(null);
+async function offFile(o){
+  const r = await fetch(`api/offerte/pdf/${encodeURIComponent(o.id)}.pdf`, {cache:"no-store"});
+  if (!r.ok) throw new ApiError("PDF non trovato.");
+  const nome = (o.pdf && o.pdf !== "offerta.pdf") ? o.pdf : `Offerta ${o.fornitore}${o.numero ? " " + o.numero : ""}.pdf`.replace(/[^\w.\- ]/g, "_");
+  return new File([await r.blob()], nome, {type:"application/pdf"});
+}
+async function offShowPdf(o){
+  const f = await offFile(o), url = URL.createObjectURL(f);
+  const canShare = navigator.canShare && navigator.canShare({files:[f]});
+  sheet(f.name, `<iframe src="${url}" title="${esc(f.name)}" style="width:100%;height:70vh;border:1px solid var(--line);border-radius:8px"></iframe>
+    <p class="muted" style="font-size:12.5px">Se l'anteprima non si vede, usa «${canShare ? "Condividi / Salva" : "Scarica"}».</p>`, [
+    {label:"Chiudi", fn: async () => { URL.revokeObjectURL(url); }},
+    canShare ? {label:"Condividi / Salva", cls:"primary", fn: async () => { try { await navigator.share({files:[f]}); } catch (e) {} return true; }}
+             : {label:"Scarica", cls:"primary", fn: async () => { const a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); return true; }}]);
+}
+function offOpen(o){
+  const righe = (o.righe || []).length ? `<table style="margin-top:12px;font-size:13px"><thead><tr><th>Articolo</th><th class="num">Q.tà</th><th class="num">Importo</th></tr></thead><tbody>${o.righe.map(r => `<tr><td>${r.codice ? `<span class="muted">${esc(r.codice)}</span> ` : ""}${esc(r.descrizione)}</td><td class="num">${r.qta || ""}</td><td class="num">${r.importo ? eur(r.importo) : ""}</td></tr>`).join("")}</tbody></table>` : "";
+  const stBtn = (k, l) => ({label:l, fn: async () => { await offApi("POST", "", {...o, stato:k}); OF.items = null; toast(`Offerta segnata: ${OFF_ST[k].toLowerCase()}.`); renderOff(true); }});
+  sheet(`Offerta · ${o.fornitore}`, `<div class="kv">
+      <span>Fornitore</span><span><b>${esc(o.fornitore)}</b></span>
+      ${o.numero ? `<span>Numero</span><span>${esc(o.numero)}</span>` : ""}
+      <span>Data</span><span>${dIt(o.data)}</span>
+      ${o.validita ? `<span>Valida fino al</span><span>${dIt(o.validita)}</span>` : ""}
+      <span>Oggetto</span><span>${esc(o.oggetto || "—")}</span>
+      ${o.per ? `<span>Per</span><span>${esc(o.per)}</span>` : ""}
+      <span>Importo</span><span>${o.importo ? eur(o.importo) + " + IVA" : "—"}</span>
+      ${o.pagamento ? `<span>Pagamento</span><span>${esc(o.pagamento)}</span>` : ""}
+      <span>Stato</span><span>${OFF_ST[o.stato] || ""}</span>
+      ${o.note ? `<span>Note</span><span>${esc(o.note)}</span>` : ""}</div>${righe}`, [
+    ...(o.pdf ? [{label:"Apri PDF", cls:"primary", fn: async () => { await offShowPdf(o); return true; }}] : []),
+    ...(o.stato !== "accettata" ? [stBtn("accettata", "Accettata")] : []),
+    ...(o.stato !== "scartata" ? [stBtn("scartata", "Scartata")] : []),
+    ...(o.stato !== "attesa" ? [stBtn("attesa", "Da decidere")] : []),
+    {label:"Modifica", fn: async () => { offEdit(o); return true; }},
+    {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare l'offerta?", `<p>${esc(o.fornitore)}${o.numero ? " n. " + esc(o.numero) : ""}: tolgo la scheda e il PDF. Non si può annullare.</p>`)) return true;
+      await offApi("POST", "/delete", {id:o.id}); OF.items = null; toast("Offerta eliminata."); renderOff(true); }},
+    {label:"Chiudi"}]);
+}
+function offEdit(o){
+  const isNew = !o; o = o || { fornitore:"", numero:"", data:todayIso(), validita:"", oggetto:"", per:"", importo:"", stato:"attesa", pagamento:"", note:"" };
+  sheet(isNew ? "Nuova offerta fornitore" : "Modifica offerta", `<div class="grid big">
+    <label class="f wide">Fornitore * <input id="ofForn" value="${esc(o.fornitore)}" placeholder="Es. IFEL" list="offFornList" autocomplete="off"></label>
+    <datalist id="offFornList">${[...new Set((OF.items || []).map(x => x.fornitore))].map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <label class="f">Numero <input id="ofNum" value="${esc(o.numero)}"></label>
+    <label class="f">Data <input type="date" id="ofData" value="${esc(o.data || "")}"></label>
+    <label class="f wide">Oggetto <input id="ofOgg" value="${esc(o.oggetto)}" placeholder="Es. Quadro e presa trifase"></label>
+    <label class="f wide">Per (cliente / cantiere) <input id="ofPer" value="${esc(o.per)}" list="cliList" autocomplete="off"></label>
+    <label class="f">Importo (senza IVA) <input id="ofImp" inputmode="decimal" value="${o.importo ? String(o.importo).replace(".", ",") : ""}"></label>
+    <label class="f">Valida fino al <input type="date" id="ofVal" value="${esc(o.validita || "")}"></label>
+    <label class="f">Stato <select id="ofSt">${Object.entries(OFF_ST).map(([k, l]) => `<option value="${k}" ${k === o.stato ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="f">Pagamento <input id="ofPag" value="${esc(o.pagamento || "")}"></label>
+    <label class="f wide">Note <textarea id="ofNote" rows="2">${esc(o.note || "")}</textarea></label>
+    <label class="f wide">PDF dell'offerta ${o.pdf ? `<span class="muted">(già allegato: scegline uno solo per sostituirlo)</span>` : ""}<input type="file" id="ofPdf" accept="application/pdf,.pdf"></label></div>`,
+    [{label:"Annulla"},
+     {label:"Salva", cls:"primary", fn: async () => {
+        const fornitore = $("#ofForn").value.trim(); if (!fornitore) throw new ApiError("Manca il fornitore.");
+        const body = { ...o, fornitore, numero:$("#ofNum").value.trim(), data:$("#ofData").value, oggetto:$("#ofOgg").value.trim(), per:$("#ofPer").value.trim(),
+          importo:$("#ofImp").value.trim(), validita:$("#ofVal").value, stato:$("#ofSt").value, pagamento:$("#ofPag").value.trim(), note:$("#ofNote").value.trim() };
+        delete body.righe;
+        const file = $("#ofPdf").files[0];
+        if (file) {
+          if (file.size > 15e6) throw new ApiError("Il PDF è troppo grande (max 15 MB).");
+          body.pdf_b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = () => ko(new ApiError("Non riesco a leggere il file.")); fr.readAsDataURL(file); });
+          body.pdf_nome = file.name;
+        }
+        await offApi("POST", "", body); OF.items = null; toast("Offerta salvata."); await renderOff(true);
+     }}]);
+  loadRef().catch(() => {});
+}
 async function cantApi(method, path, body){
   const r = await fetch("api/cantieri" + path, method === "GET" ? {cache:"no-store"} : {method, headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
   if (r.status === 401) { showLogin(); throw new ApiError("login"); }

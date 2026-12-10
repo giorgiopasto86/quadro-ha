@@ -45,7 +45,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 68
+VERSION = 69
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -439,6 +439,21 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path == "/api/offerte":
+            return self.send_json(200, {"data": off_load()})
+        if path.startswith("/api/offerte/pdf/"):
+            try:
+                with open(off_pdf_path(path.rsplit("/", 1)[1].rsplit(".", 1)[0]), "rb") as f:
+                    body = f.read()
+            except (ValueError, OSError):
+                return self.send_json(404, {"error": "PDF non trovato"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(body)))
+            self.common_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/inbox":
             return self.send_json(200, {"log": load_conf().get("inbox_log") or []})
         if path == "/api/dico-firma":
@@ -553,6 +568,15 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/cantieri/foto":
                     return self.send_json(200, {"data": cant_foto_add(data.get("id"), data.get("jpg"), data.get("nome"))})
                 return self.send_json(200, {"data": cant_foto_del(data.get("id"), data.get("foto"))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+        if path in ("/api/offerte", "/api/offerte/delete"):
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                if path == "/api/offerte":
+                    return self.send_json(200, {"data": off_save(data)})
+                off_delete(data.get("id"))
+                return self.send_json(200, {"ok": True})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e)})
         if path == "/api/inbox/link":
@@ -1249,6 +1273,10 @@ def inbox_import(conf, d):
         rows = aperte_add([d["aperta"]] if isinstance(d.get("aperta"), dict) else d["aperte"])
         return {"type": "aperta", "id": None, "number": "", "cliente": ", ".join(sorted({r["cliente"] for r in rows})),
                 "net": round(sum(r["importo"] for r in rows), 2), "client_created": False, "n": len(rows)}
+    if isinstance(d, dict) and isinstance(d.get("offerta"), dict):
+        o = off_save(d["offerta"])
+        return {"type": "offerta", "id": None, "number": o["numero"], "cliente": o["fornitore"], "net": o["importo"] or 0,
+                "client_created": False, "subject": o["oggetto"] + (" – " + o["per"] if o["per"] else "")}
     if isinstance(d, dict) and isinstance(d.get("dico_firma"), dict):
         dico_firma_save(d["dico_firma"])
         return {"type": "dico_firma", "id": None, "number": "", "cliente": "Timbro e firma DiCo", "net": 0, "client_created": False}
@@ -1321,7 +1349,7 @@ def inbox_tick(conf):
         entries += res.get("entries") or []
     n = 0
     for f in sorted(entries, key=lambda x: x.get("name", "")):
-        if f.get(".tag") != "file" or not f.get("name", "").lower().endswith(".json"):
+        if f.get(".tag") != "file" or not f.get("name", "").lower().endswith((".json", ".quadro")):
             continue
         when = datetime.now().isoformat(timespec="seconds")
         try:
@@ -1335,6 +1363,8 @@ def inbox_tick(conf):
                 pass      # richiesta di Claude a Home Assistant: nessuna notifica
             elif r["type"] == "mail":
                 notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}")
+            elif r["type"] == "offerta":
+                notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}")
             elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.")
             elif r["type"] == "aperta":
@@ -2126,6 +2156,89 @@ def cant_foto_del(cid, fid):
     return c
 
 
+# ---- offerte fornitori (archivio delle offerte ricevute, con il PDF) -------
+OFF_FILE = os.path.join(CONF_DIR, "offerte.json")
+OFF_PDF = os.path.join(CONF_DIR, "offerte_pdf")
+OFF_STATI = ("attesa", "accettata", "scartata")
+
+
+def off_load():
+    return read_json(OFF_FILE, [], list)
+
+
+def off_pdf_path(oid):
+    if not _ID.fullmatch(str(oid or "")):
+        raise ValueError("id non valido")
+    return os.path.join(OFF_PDF, oid + ".pdf")
+
+
+def off_pdf_bytes(b64):
+    s = str(b64 or "")
+    if s.startswith("data:"):
+        s = s.split(",", 1)[-1]
+    try:
+        raw = base64.b64decode(s, validate=True)
+    except Exception:
+        raise ValueError("PDF non valido")
+    if raw[:5] != b"%PDF-" or len(raw) > 15_000_000:
+        raise ValueError("il file non è un PDF o è troppo grande (max 15 MB)")
+    return raw
+
+
+def _iso_day(v):
+    v = str(v or "").strip()
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})", v)
+    if m:
+        y = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+        return f"{y}-{int(m[2]):02d}-{int(m[1]):02d}"
+    return v[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v[:10]) else ""
+
+
+def off_save(d):
+    """Crea o aggiorna un'offerta. Se c'è "pdf_b64" salva anche il file ("pdf" è solo il nome del file salvato)."""
+    if not isinstance(d, dict) or not str(d.get("fornitore") or "").strip():
+        raise ValueError("manca il fornitore")
+    raw = off_pdf_bytes(d["pdf_b64"]) if d.get("pdf_b64") else None
+    with LOCK:
+        items = off_load()
+        oid = d.get("id") if _ID.fullmatch(str(d.get("id") or "")) else secrets.token_hex(8)
+        old = next((x for x in items if x.get("id") == oid), {})
+        righe = []
+        for r in (d.get("righe") if isinstance(d.get("righe"), list) else [])[:200]:
+            if isinstance(r, dict):
+                righe.append({"codice": str(r.get("codice") or "")[:40], "descrizione": str(r.get("descrizione") or "")[:200],
+                              "qta": _num(r.get("qta")), "importo": _num(r.get("importo"))})
+        o = {"id": oid, "fornitore": str(d.get("fornitore")).strip()[:120], "numero": str(d.get("numero") or "")[:40],
+             "data": _iso_day(d.get("data")) or date.today().isoformat(), "validita": _iso_day(d.get("validita")),
+             "oggetto": str(d.get("oggetto") or "")[:200], "per": str(d.get("per") or "")[:120],
+             "importo": _num(d.get("importo")), "stato": d.get("stato") if d.get("stato") in OFF_STATI else (old.get("stato") or "attesa"),
+             "pagamento": str(d.get("pagamento") or "")[:120], "note": str(d.get("note") or "")[:1000],
+             "righe": righe if "righe" in d else old.get("righe", []),
+             "pdf": old.get("pdf", ""), "creata": old.get("creata") or datetime.now().isoformat(timespec="seconds"),
+             "updated": datetime.now().isoformat(timespec="seconds")}
+        if raw:
+            fp = off_pdf_path(oid)
+            os.makedirs(OFF_PDF, exist_ok=True)
+            tmp = fp + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, fp)
+            o["pdf"] = re.sub(r"[^\w.\- ]", "_", str(d.get("pdf_nome") or "offerta.pdf"))[:100] or "offerta.pdf"
+        write_json(OFF_FILE, [x for x in items if x.get("id") != oid] + [o])
+    return o
+
+
+def off_delete(oid):
+    with LOCK:
+        write_json(OFF_FILE, [x for x in off_load() if x.get("id") != oid])
+    try:
+        os.remove(off_pdf_path(oid))
+    except (OSError, ValueError):
+        pass
+
+
 # ---- promemoria ----------------------------------------------------------
 MEMO_FILE = os.path.join(CONF_DIR, "promemoria.json")
 MEMO_GROUPS = ("cantiere", "ufficio")
@@ -2511,7 +2624,7 @@ def update_watch():
 
 # ---- copie giornaliere dei dati (storico degli ultimi 30 giorni) -----------------
 STORICO_DIR = os.path.join(CONF_DIR, "storico")
-STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json", "aperte": "aperte.json"}
+STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json", "aperte": "aperte.json", "offerte": "offerte.json"}
 STORICO_KEEP = 30
 
 
@@ -2519,7 +2632,7 @@ def snapshot_now(tag):
     import shutil
     d = os.path.join(STORICO_DIR, tag)
     os.makedirs(d, exist_ok=True)
-    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "aperte.json", "dico_firma.json"):
+    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "aperte.json", "offerte.json", "dico_firma.json"):
         src = os.path.join(CONF_DIR, name)
         if os.path.exists(src) and _parse_ok(src):
             shutil.copy2(src, os.path.join(d, name))
@@ -2575,7 +2688,7 @@ def snapshot_restore(day, what):
 def data_status():
     out = []
     for label, name in (("Impostazioni", "config.json"), ("Promemoria", "promemoria.json"), ("Agenda", "agenda.json"),
-                        ("Cantieri", "cantieri.json"), ("Da fatturare", "aperte.json"), ("Timbro e firma DiCo", "dico_firma.json")):
+                        ("Cantieri", "cantieri.json"), ("Da fatturare", "aperte.json"), ("Offerte fornitori", "offerte.json"), ("Timbro e firma DiCo", "dico_firma.json")):
         fp = os.path.join(CONF_DIR, name)
         if not os.path.exists(fp):
             out.append({"nome": label, "stato": "vuoto"})
