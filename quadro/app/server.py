@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 89
+VERSION = 90
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -397,6 +397,27 @@ class Handler(BaseHTTPRequestHandler):
                                         "has_password": bool(password()) and not ADDON, "on_mac": self.is_loopback()})
         if path.startswith("/pub/pdf/"):
             return self.pub_pdf(path)
+        if path == "/sw.js":
+            body = SW_JS.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Service-Worker-Allowed", "/")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/pub/push/inbox":
+            ep = parse_qs(urlsplit(self.path).query).get("ep", [""])[0]
+            items = push_take(ep) if ep else None
+            if items is None:
+                return self.send_json(404, {"error": "dispositivo non iscritto"})
+            return self.send_json(200, {"items": items})
+        if path == "/api/push/info":
+            if not self.authed():
+                return self.send_json(401, {"error": "login", "login": True})
+            d = push_data()
+            return self.send_json(200, {"key": d["pub"], "devices": [{"ua": x.get("ua", ""), "at": x.get("at", ""), "endpoint": x["endpoint"]} for x in d["subs"]]})
         if not self.authed():
             return self.send_json(401, {"error": "login", "login": True})
         if path == "/api/pdflink":
@@ -545,8 +566,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True, "version": v})
             threading.Timer(1.0, update_restart).start()
             return
+        if path in ("/api/push/sub", "/api/push/unsub"):
+            try:
+                data = json.loads(self.read_body() or b"{}")
+            except ValueError:
+                return self.send_json(400, {"error": "richiesta non valida"})
+            ep = str((data.get("sub") or {}).get("endpoint") or data.get("endpoint") or "")
+            if not ep.startswith("https://"):
+                return self.send_json(400, {"error": "iscrizione non valida"})
+            with PUSH_LOCK:
+                d = push_data()
+                d["subs"] = [x for x in d["subs"] if x["endpoint"] != ep]
+                d["queue"].pop(ep, None)
+                if path.endswith("/sub"):
+                    d["subs"].append({"endpoint": ep, "ua": str(data.get("ua") or "")[:80], "at": datetime.now().isoformat(timespec="minutes")})
+                write_json(PUSH_FILE, d, private=True)
+            return self.send_json(200, {"ok": True, "n": len(d["subs"])})
         if path == "/api/notify-test":
-            if not self.trusted():
+            if not (self.trusted() or ONLINE):
                 return self.send_json(403, {"error": "solo dal Mac"})
             try:
                 msgs = daily_messages(load_conf())
@@ -1047,6 +1084,12 @@ def notify(title, subtitle, body):
         except Exception as e:
             sys.stderr.write(f"  [notifiche] Home Assistant: {e}\n")
         return
+    if ONLINE:
+        try:
+            push_send(title, subtitle, body)
+        except Exception as e:
+            log_err("notifiche push", e)
+        return
     if sys.platform != "darwin":
         return
     q = lambda t: '"' + str(t).replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -1055,6 +1098,145 @@ def notify(title, subtitle, body):
         subprocess.run(["/usr/bin/osascript", "-e", script], timeout=10, check=False)
     except Exception:
         pass
+
+
+# ---- notifiche web (Web Push) per l'iPhone/Mac quando Quadro gira sul server ----
+# Push senza contenuto: il telefono riceve il "tocco" e la pagina di servizio (sw.js)
+# chiede a Quadro le notifiche in coda per quel dispositivo. Firma VAPID ES256 in Python puro.
+_P256_P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+_P256_A = _P256_P - 3
+_P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+_P256_G = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
+           0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+
+
+def _ec_add(p, q):
+    if p is None:
+        return q
+    if q is None:
+        return p
+    if p[0] == q[0]:
+        if (p[1] + q[1]) % _P256_P == 0:
+            return None
+        lam = (3 * p[0] * p[0] + _P256_A) * pow(2 * p[1], -1, _P256_P) % _P256_P
+    else:
+        lam = (q[1] - p[1]) * pow(q[0] - p[0], -1, _P256_P) % _P256_P
+    x = (lam * lam - p[0] - q[0]) % _P256_P
+    return (x, (lam * (p[0] - x) - p[1]) % _P256_P)
+
+
+def _ec_mul(k, pt):
+    r = None
+    while k:
+        if k & 1:
+            r = _ec_add(r, pt)
+        pt = _ec_add(pt, pt)
+        k >>= 1
+    return r
+
+
+def _b64u(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+PUSH_FILE = os.path.join(CONF_DIR, "push.json")
+PUSH_LOCK = threading.Lock()
+
+
+def push_data():
+    d = read_json(PUSH_FILE, None, dict) or {}
+    if not d.get("d"):
+        k = secrets.randbelow(_P256_N - 1) + 1
+        x, y = _ec_mul(k, _P256_G)
+        d = {"d": k, "pub": _b64u(b"\x04" + x.to_bytes(32, "big") + y.to_bytes(32, "big")), "subs": [], "queue": {}}
+        write_json(PUSH_FILE, d, private=True)
+    d.setdefault("subs", [])
+    d.setdefault("queue", {})
+    return d
+
+
+def _vapid_jwt(aud):
+    d = push_data()
+    head = _b64u(json.dumps({"typ": "JWT", "alg": "ES256"}).encode())
+    body = _b64u(json.dumps({"aud": aud, "exp": int(time.time()) + 12 * 3600, "sub": "mailto:quadro@pgeimpianti.it"}).encode())
+    msg = f"{head}.{body}".encode()
+    z = int.from_bytes(hashlib.sha256(msg).digest(), "big")
+    while True:
+        k = secrets.randbelow(_P256_N - 1) + 1
+        r = _ec_mul(k, _P256_G)[0] % _P256_N
+        s = pow(k, -1, _P256_N) * (z + r * int(d["d"])) % _P256_N
+        if r and s:
+            break
+    return f"{head}.{body}." + _b64u(r.to_bytes(32, "big") + s.to_bytes(32, "big")), d["pub"]
+
+
+def push_send(title, subtitle, body):
+    """Mette la notifica in coda per ogni dispositivo iscritto e manda il tocco."""
+    with PUSH_LOCK:
+        d = push_data()
+        item = {"t": title, "b": f"{subtitle}: {body}" if subtitle else body, "at": int(time.time())}
+        for s in d["subs"]:
+            q = d["queue"].setdefault(s["endpoint"], [])
+            q.append(item)
+            del q[:-20]
+        write_json(PUSH_FILE, d, private=True)
+        subs = list(d["subs"])
+    dead = []
+    for s in subs:
+        ep = s["endpoint"]
+        try:
+            u = urlsplit(ep)
+            jwt, pub = _vapid_jwt(f"{u.scheme}://{u.netloc}")
+            req = urllib.request.Request(ep, data=b"", method="POST", headers={
+                "TTL": "86400", "Urgency": "high", "Authorization": f"vapid t={jwt}, k={pub}", "Content-Length": "0"})
+            urllib.request.urlopen(req, timeout=20, context=SSL_CTX).read()
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 410):
+                dead.append(ep)
+            else:
+                log_err("notifiche push", f"{e.code} {e.read()[:150]!r}")
+        except Exception as e:
+            log_err("notifiche push", e)
+    if dead:
+        with PUSH_LOCK:
+            d = push_data()
+            d["subs"] = [s for s in d["subs"] if s["endpoint"] not in dead]
+            for ep in dead:
+                d["queue"].pop(ep, None)
+            write_json(PUSH_FILE, d, private=True)
+
+
+def push_take(ep):
+    with PUSH_LOCK:
+        d = push_data()
+        if not any(s["endpoint"] == ep for s in d["subs"]):
+            return None
+        items = d["queue"].pop(ep, [])
+        write_json(PUSH_FILE, d, private=True)
+        return items
+
+
+SW_JS = """
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('push', e => e.waitUntil((async () => {
+  let items = [];
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    if (sub) {
+      const r = await fetch('pub/push/inbox?ep=' + encodeURIComponent(sub.endpoint), {cache: 'no-store'});
+      if (r.ok) items = (await r.json()).items || [];
+    }
+  } catch (err) {}
+  if (!items.length) items = [{t: 'Quadro', b: 'Hai una notifica nuova: apri Quadro.'}];
+  for (const it of items.slice(-5)) await self.registration.showNotification(it.t || 'Quadro', {body: it.b || '', icon: 'icon.png', badge: 'icon.png', tag: 'q' + (it.at || Date.now()) + Math.random()});
+})()));
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil((async () => {
+  const all = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+  if (all.length) return all[0].focus();
+  return self.clients.openWindow('./');
+})()); });
+"""
 
 
 def fic_get(conf, path, params=None):

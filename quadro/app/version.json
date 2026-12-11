@@ -1,9 +1,9 @@
 {
- "version": 89,
- "notes": "iPhone: tasto Esci leggibile col tema scuro; riquadro Clienti in ritardo ordinato quando l'importo \u00e8 lungo",
+ "version": 90,
+ "notes": "Notifiche dal server su iPhone e Mac (notifiche web): Impostazioni \u2192 Notifiche \u2192 Attiva le notifiche qui",
  "sha256": {
-  "server.py": "01d11850712b683521bdd67ddf86c17fe70d176d83e48fc4fdf166d7873f00f7",
-  "index.html": "87a8177d7354b12564ffa4d54744ffc93af8e512a4f83f0c4f0ed8cac8c573d5",
+  "server.py": "3b4d45fd26b60254281b4326e4b235afd415434629c81fa6931235c322875707",
+  "index.html": "d42ec777af9c83bf203b30d4ed039afbe4ee09668db5c9f561fac9ce08053b39",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

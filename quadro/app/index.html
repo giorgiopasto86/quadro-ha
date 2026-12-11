@@ -1167,6 +1167,12 @@ body:not(.in-ha) .haonly{display:none!important}
         <p class="muted" style="margin-top:0" id="notifDesc">Arrivano nell'angolo dello schermo anche a pagina chiusa, finché il Mac è acceso. Se il Mac è spento all'ora scelta, arrivano appena lo riaccendi.</p>
         <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="nOn"> Riepilogo del mattino (dal lunedì al venerdì): cosa pagare oggi e in settimana, clienti in ritardo</label>
         <div class="grid" style="margin:10px 0 6px;max-width:420px"><label class="f">Ora del riepilogo <input type="time" id="nTime" value="08:30"></label></div>
+        <div id="nPushBox" class="hidden" style="margin:4px 0 14px;padding:12px;border:1px solid var(--line);border-radius:12px">
+          <div style="font-weight:600;margin-bottom:4px">Notifiche su questo dispositivo</div>
+          <p class="muted" id="nPushState" style="font-size:13.5px;margin:0 0 10px"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn green" id="nPushOn">Attiva le notifiche qui</button><button class="btn hidden" id="nPushOff">Disattiva qui</button></div>
+          <div id="nPushDevs" class="muted" style="font-size:13px;margin-top:8px"></div>
+        </div>
         <div id="nDevBox" class="hidden" style="margin:4px 0 14px"><div style="font-weight:600;margin-bottom:6px">Manda le notifiche a</div><div id="nDevs"></div>
           <p class="muted" style="font-size:13px;margin:6px 0 0">Se non spunti nessun dispositivo arrivano a tutti quelli con l'app Home Assistant.</p></div>
         <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="nSdi"> Avvisami se lo SdI scarta una fattura (controllo ogni mezz'ora)</label>
@@ -1763,8 +1769,49 @@ $("#sDelPw").onclick = async () => {
   if (!await confirmBox("Chiudere l'accesso dall'iPhone?", "<p>Tolgo la password: l'app risponderà di nuovo solo al Mac.</p>")) return;
   await saveConf({new_password: ""}); renderLan(); toast("Accesso dall'iPhone chiuso.");
 };
+function b64uToBytes(b){ b = b.replace(/-/g, "+").replace(/_/g, "/"); b += "=".repeat((4 - b.length % 4) % 4); return Uint8Array.from(atob(b), c => c.charCodeAt(0)); }
+async function pushSubNow(){
+  try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (e) { return null; }
+}
+async function renderPush(){
+  $("#nPushBox").classList.remove("hidden");
+  const ok = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const iosBrowser = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
+  let info = {devices: []}; try { info = await (await fetch("api/push/info", {cache: "no-store"})).json(); } catch (e) {}
+  const sub = ok ? await pushSubNow() : null, here = sub && (info.devices || []).some(d => d.endpoint === sub.endpoint);
+  $("#nPushState").innerHTML = !ok ? (iosBrowser ? "Sull'iPhone le notifiche funzionano solo aprendo Quadro dall'<b>icona sulla schermata Home</b>, non da Safari." : "Questo browser non supporta le notifiche.")
+    : here ? "Attive: le notifiche di Quadro arrivano qui anche ad app chiusa." : Notification.permission === "denied" ? "Le notifiche sono bloccate per Quadro: riattivale nelle impostazioni del telefono/Mac (Notifiche → Quadro)." : "Non attive su questo dispositivo.";
+  $("#nPushOn").classList.toggle("hidden", !ok || here); $("#nPushOff").classList.toggle("hidden", !here);
+  const n = (info.devices || []).length;
+  $("#nPushDevs").textContent = n ? `Dispositivi attivi: ${n} (${info.devices.map(d => d.ua || "dispositivo").join(", ")})` : "";
+}
+$("#nPushOn").onclick = async () => {
+  $("#nPushOn").disabled = true;
+  try {
+    if (await Notification.requestPermission() !== "granted") throw new Error("Permesso non dato: premi Consenti quando te lo chiede.");
+    const reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+    const info = await (await fetch("api/push/info", {cache: "no-store"})).json();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uToBytes(info.key)});
+    const ua = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Macintosh/.test(navigator.userAgent) ? "Mac" : "altro";
+    const r = await (await fetch("api/push/sub", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({sub: sub.toJSON(), ua})})).json();
+    if (!r.ok) throw new Error(r.error || "non riuscito");
+    toast("Notifiche attive su questo dispositivo. Premi «Manda una notifica di prova».");
+  } catch (e) { toast("Notifiche non attivate: " + e.message, true); }
+  finally { $("#nPushOn").disabled = false; renderPush(); }
+};
+$("#nPushOff").onclick = async () => {
+  const sub = await pushSubNow();
+  if (sub) { await fetch("api/push/unsub", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({endpoint: sub.endpoint})}); try { await sub.unsubscribe(); } catch (e) {} }
+  toast("Notifiche disattivate qui."); renderPush();
+};
 function renderNotif(){
-  const c = S.conf, show = !c.online && (S.onMac || S.addon);
+  const c = S.conf, show = S.server || (!c.online && (S.onMac || S.addon));
+  if (S.server) {
+    $("#notifTitle").textContent = "Notifiche";
+    $("#notifDesc").textContent = "Le manda il server di Quadro, sempre acceso: arrivano sull'iPhone e sul Mac dove le attivi, anche ad app chiusa.";
+    setTimeout(renderPush, 0);
+  }
   if (S.addon) {
     $("#notifTitle").textContent = "Notifiche sull'iPhone";
     $("#notifDesc").textContent = "Arrivano sull'iPhone tramite l'app Home Assistant, anche ad app chiusa. Home Assistant è sempre acceso, quindi arrivano puntuali.";
@@ -1785,7 +1832,7 @@ $("#nSaveNotif").onclick = async () => {
 $("#nTest").onclick = async () => {
   $("#nTest").disabled = true;
   try { const r = await fetch("api/notify-test", {method:"POST"}); const j = await r.json();
-    toast(j.ok ? (S.addon ? "Notifica mandata: guarda l'iPhone." : "Notifica mandata: guarda in alto a destra dello schermo.") : "Non riesco a leggere i dati: " + (j.error || ""), !j.ok); }
+    toast(j.ok ? (S.addon || S.server ? "Notifica mandata: guarda l'iPhone." : "Notifica mandata: guarda in alto a destra dello schermo.") : "Non riesco a leggere i dati: " + (j.error || ""), !j.ok); }
   finally { $("#nTest").disabled = false; }
 };
 $("#sSaveVat").onclick = async () => {
