@@ -2240,8 +2240,11 @@ async function whatsappDoc(d){
   if (mac) { try { const j = await (await fetch(`api/pdflink?id=${d.id}&name=${encodeURIComponent(nm)}`, {cache: "no-store"})).json(); if (j.url) pubUrl = new URL(j.url, location.href).href; } catch (e) {} }
   if (mac && pubUrl) btns.push({label: "WhatsApp con il PDF (Comando Rapido)", cls: "green", fn: async () => {
     location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Quadro WhatsApp")}&input=text&text=${encodeURIComponent(pubUrl)}`;
-    setTimeout(openApp, 2500);
-    toast("Copio il PDF e apro la chat del cliente in WhatsApp: quando è aperta premi ⌘V per allegare il PDF.", false, 10000);
+    setTimeout(() => sheet("Ora apri la chat", `<p>Il Comando Rapido sta copiando il PDF <b>${esc(file.name)}</b>.</p>
+      <ol style="padding-left:20px;line-height:1.6;margin:8px 0 0"><li>Se il Mac chiede un permesso per Comandi Rapidi, premi <b>Consenti sempre</b>.</li>
+      <li>Premi <b>Apri la chat</b>: si apre WhatsApp sul cliente con il messaggio già scritto.</li>
+      <li>Nel campo del messaggio premi <b>⌘V</b>: compare il PDF da mandare.</li></ol>`,
+      [{label: "Apri la chat", cls: "green", fn: () => { openApp(); return true; }}, {label: "Chiudi"}]), 400);
   }});
   if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: mac && pubUrl ? "" : "green", fn: async () => {
     if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri la chat nell'app WhatsApp».");
