@@ -1047,15 +1047,11 @@ body:not(.in-ha) .haonly{display:none!important}
     <div class="card">
       <h2>WhatsApp dal Mac</h2>
       <div class="body" style="font-size:14px">
-        <p class="muted" style="margin-top:0">Dentro l'app Home Assistant il Mac non passa il PDF a WhatsApp. Ci pensa un Comando Rapido: lo crei una volta sola e poi il tasto verde «WhatsApp con il PDF» manda il file.</p>
+        <p class="muted" style="margin-top:0">Sul Mac il pannello di condivisione non mostra WhatsApp. Ci pensa un Comando Rapido: lo crei una volta sola e poi il tasto verde «WhatsApp con il PDF» manda il file con il suo nome.</p>
         <ol style="padding-left:20px;line-height:1.55">
           <li>Apri l'app <b>Comandi Rapidi</b> sul Mac e premi <b>+</b>. Chiamalo esattamente <b>Quadro WhatsApp</b>.</li>
-          <li>Aggiungi <b>Dividi testo</b>: Input comando rapido, separatore <b>Nuove righe</b>.</li>
-          <li>Aggiungi <b>Ottieni elemento da elenco</b>: <b>Primo elemento</b> (è il link del PDF).</li>
-          <li>Aggiungi <b>Ottieni contenuti dell'URL</b> (usa l'elemento del passo prima).</li>
-          <li>Aggiungi <b>Ottieni elemento da elenco</b> sul Testo diviso: <b>Ultimo elemento</b> (è il nome del file).</li>
-          <li>Aggiungi <b>Imposta nome</b>: Contenuti dell'URL → nome = l'Ultimo elemento.</li>
-          <li>Aggiungi <b>Condividi</b> (con il file rinominato). Fatto.</li>
+          <li>Aggiungi l'azione <b>Ottieni contenuti dell'URL</b> e lascia come URL l'<b>Input comando rapido</b>.</li>
+          <li>Aggiungi l'azione <b>Condividi</b> (condivide i Contenuti dell'URL). Fatto.</li>
         </ol>
         <p class="muted" style="margin-bottom:0">La prima volta il Mac chiede il permesso di aprire Comandi Rapidi e di scaricare dal link: rispondi Consenti sempre.</p>
       </div>
@@ -2240,13 +2236,14 @@ async function whatsappDoc(d){
   const waPhone = (waLink(d, text).match(/wa\.me\/(\d*)/) || [])[1] || "";
   const openApp = () => { location.href = `whatsapp://send?${waPhone ? "phone=" + waPhone + "&" : ""}text=${encodeURIComponent(text)}`; };
   const btns = [];
-  if (mac && d.url) btns.push({label: "WhatsApp con il PDF (Comando Rapido)", cls: "green", fn: async () => {
+  let pubUrl = "";
+  if (mac) { try { const j = await (await fetch(`api/pdflink?id=${d.id}&name=${encodeURIComponent(nm)}`, {cache: "no-store"})).json(); if (j.url) pubUrl = new URL(j.url, location.href).href; } catch (e) {} }
+  if (mac && pubUrl) btns.push({label: "WhatsApp con il PDF (Comando Rapido)", cls: "green", fn: async () => {
     try { await navigator.clipboard.writeText(text); } catch (e) {}
-    const inp = [d.url, file.name].join("\n");
-    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Quadro WhatsApp")}&input=text&text=${encodeURIComponent(inp)}`;
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Quadro WhatsApp")}&input=text&text=${encodeURIComponent(pubUrl)}`;
     toast("Si apre il pannello: scegli WhatsApp e la chat. Il messaggio è copiato, incollalo con ⌘V se vuoi.");
   }});
-  if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: mac && d.url ? "" : "green", fn: async () => {
+  if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: mac && pubUrl ? "" : "green", fn: async () => {
     if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri la chat nell'app WhatsApp».");
   }});
   btns.push({label: "Apri la chat nell'app WhatsApp", cls: canShare ? "" : "green", fn: async () => {
@@ -2257,7 +2254,7 @@ async function whatsappDoc(d){
   btns.push({label: "Chiudi"});
   sheet("Invia con WhatsApp", `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
     <p class="muted" style="font-size:13.5px">${canShare ? "«WhatsApp con il PDF allegato»: si apre il pannello di condivisione, scegli <b>WhatsApp</b> e poi la chat del cliente: parte il PDF. Il messaggio è già copiato, se vuoi incollalo nella chat (⌘V)." : "Apro la chat del cliente nell'app WhatsApp con il messaggio già scritto; il PDF lo trovi nella cartella Download."}</p>
-    ${mac && d.url ? `<p class="muted" style="font-size:13px">Dal Mac usa il tasto verde: serve il Comando Rapido «Quadro WhatsApp» (si crea una volta sola, istruzioni in Impostazioni → WhatsApp dal Mac).</p>` : ""}
+    ${mac && pubUrl ? `<p class="muted" style="font-size:13px">Dal Mac usa il tasto verde: serve il Comando Rapido «Quadro WhatsApp» (si crea una volta sola, istruzioni in Impostazioni → WhatsApp dal Mac).</p>` : ""}
     ${d.entity && d.entity.phone ? "" : `<p class="muted" style="font-size:13px">Nella scheda del cliente non c'è il telefono: WhatsApp ti farà scegliere la chat.</p>`}`, btns);
   return true;
 }

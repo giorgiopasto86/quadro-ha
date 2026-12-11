@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 ADDON = bool(os.environ.get("PGE_ADDON"))          # componente aggiuntivo di Home Assistant
 INGRESS_IP = os.environ.get("PGE_INGRESS_IP", "172.30.32.2")
@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 81
+VERSION = 82
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -395,8 +395,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/session":
             return self.send_json(200, {"authed": self.authed(), "online": ONLINE, "v": VERSION, "addon": ADDON,
                                         "has_password": bool(password()) and not ADDON, "on_mac": self.is_loopback()})
+        if path.startswith("/pub/pdf/"):
+            return self.pub_pdf(path)
         if not self.authed():
             return self.send_json(401, {"error": "login", "login": True})
+        if path == "/api/pdflink":
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            from urllib.parse import quote
+            did, nm = int(q["id"]), re.sub(r'[/\?#%]', "_", (q.get("name") or "documento"))[:120]
+            exp = int(time.time()) + 900
+            sig = hmac.new(secret_key(), f"pdf|{did}|{exp}|{nm}".encode(), hashlib.sha256).hexdigest()[:32]
+            return self.send_json(200, {"url": f"/pub/pdf/{did}/{exp}/{sig}/{quote(nm)}.pdf"})
         if path == "/api/config":
             return self.send_json(200, public_conf(load_conf()))
         if path.startswith("/fic/"):
@@ -644,6 +653,29 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path.startswith("/fic/"):
             return self.proxy(method)
         self.send_json(404, {"error": "non trovato"})
+
+    def pub_pdf(self, path):
+        """PDF di un documento con un link firmato che vale 15 minuti (per il Comando Rapido di WhatsApp sul Mac)."""
+        from urllib.parse import unquote, quote
+        try:
+            _, _, _, did, exp, sig, fname = path.split("/", 6)
+            nm = unquote(fname)
+            nm = nm[:-4] if nm.endswith(".pdf") else nm
+            good = hmac.new(secret_key(), f"pdf|{int(did)}|{int(exp)}|{nm}".encode(), hashlib.sha256).hexdigest()[:32]
+            if not hmac.compare_digest(sig, good) or int(exp) < time.time():
+                return self.send_json(403, {"error": "link scaduto"})
+            files = fic_doc_files(load_conf(), int(did), True, False, nm)
+            name, ctype, raw = files[0]
+        except Exception as e:
+            log_err("pdf whatsapp", e)
+            return self.send_json(404, {"error": "documento non trovato"})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(nm + '.pdf')}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
 
     def login(self):
         ip = self.client_ip()
