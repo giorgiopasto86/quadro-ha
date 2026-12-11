@@ -1,9 +1,9 @@
 {
- "version": 88,
- "notes": "Colori come Tasca: grigi freddi al posto del marroncino (chiaro e scuro); logo PGE a colori anche col tema scuro",
+ "version": 89,
+ "notes": "iPhone: tasto Esci leggibile col tema scuro; riquadro Clienti in ritardo ordinato quando l'importo \u00e8 lungo",
  "sha256": {
-  "server.py": "ee79c14425177b7e7b963f950a90163722f0e462c34b4217b80bbde6f81e470b",
-  "index.html": "2df0ff5d07b0c0f5bfbcfb6bd8ffa86c301efbb89b2280a17903f109ed4a0c96",
+  "server.py": "01d11850712b683521bdd67ddf86c17fe70d176d83e48fc4fdf166d7873f00f7",
+  "index.html": "87a8177d7354b12564ffa4d54744ffc93af8e512a4f83f0c4f0ed8cac8c573d5",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
