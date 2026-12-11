@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 80
+VERSION = 81
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -513,6 +513,13 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.send_json(400, {"error": str(e)})
             return self.send_json(200, {"ok": True, "n": n})
+        if path == "/api/backup/ora":
+            try:
+                n = offsite_backup(load_conf(), force=True)
+            except Exception as e:
+                return self.send_json(200, {"ok": False, "error": str(e)[:200]})
+            STATE.pop("offsite_err", None)
+            return self.send_json(200, {"ok": True, "kb": round((n or 0) / 1024)})
         if path == "/api/update/rollback":
             try:
                 v = update_rollback()
@@ -2485,6 +2492,15 @@ def notifier_loop():
             except Exception as e:
                 log_err("agenda", e)
             conf = load_conf()
+            if inbox_ready(conf) and time.time() - STATE.get("offsite_try", 0) > 3600:
+                try:
+                    if offsite_backup(conf) is not None:
+                        STATE.pop("offsite_err", None)
+                except Exception as e:
+                    STATE["offsite_try"] = time.time()
+                    STATE["offsite_err"] = str(e)[:200]
+                    log_err("backup Dropbox", e)
+                conf = load_conf()
             if inbox_ready(conf) and conf.get("inbox_on", True) and time.time() - last_inbox > 60:
                 last_inbox = time.time()
                 try:
@@ -2691,6 +2707,36 @@ def snapshot_daily():
     STATE["snap"] = today
 
 
+BACKUP_KEEP = 30
+BACKUP_SKIP = ("app", "app.old", "app.new", "storico")
+
+
+def offsite_backup(conf, force=False):
+    """Copia di tutti i dati di Quadro nella cartella /backup di Dropbox (una al giorno, ultime 30)."""
+    import io
+    import tarfile
+    today = date.today().isoformat()
+    if not force and (conf.get("offsite_last") == today or datetime.now().hour < 3):
+        return None
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name in sorted(os.listdir(CONF_DIR)):
+            if name in BACKUP_SKIP or name.endswith(".bak") or ".rovinato-" in name or name.endswith(".new") or name.startswith("."):
+                continue
+            tar.add(os.path.join(CONF_DIR, name), arcname="data/" + name)
+    raw = buf.getvalue()
+    dbx_upload(conf, f"/backup/quadro-{today}.tar.gz", raw)
+    try:
+        res = dbx_call(conf, "files/list_folder", {"path": "/backup"})
+        names = sorted(e["name"] for e in res.get("entries", []) if e.get("name", "").startswith("quadro-") and e["name"].endswith(".tar.gz"))
+        for old in names[:-BACKUP_KEEP]:
+            dbx_call(conf, "files/delete_v2", {"path": "/backup/" + old})
+    except Exception as e:
+        log_err("backup", e)
+    conf_set(offsite_last=today, offsite_kb=round(len(raw) / 1024), offsite_at=datetime.now().isoformat(timespec="minutes"))
+    return len(raw)
+
+
 def snapshot_restore(day, what):
     if day not in snapshot_list() or what not in STORICO_FILES:
         raise ValueError("copia non trovata")
@@ -2742,7 +2788,8 @@ def quadro_status():
             "controlli_ok": bool(beat) and time.time() - beat < 300,
             "ultimo_controllo": datetime.fromtimestamp(beat).isoformat(timespec="minutes") if beat else None,
             "spazio_libero_mb": free_mb, "versione_precedente": prev if prev and prev < VERSION else None,
-            "dati": data_status(), "copie": snapshot_list()[:40], "errori": list(reversed(STATE["errors"]))[:30]}
+            "dati": data_status(), "copie": snapshot_list()[:40], "errori": list(reversed(STATE["errors"]))[:30],
+            "backup_dropbox": {"ultimo": load_conf().get("offsite_at"), "kb": load_conf().get("offsite_kb"), "errore": STATE.get("offsite_err"), "attivo": inbox_ready(load_conf())}}
 
 
 def update_rollback():
