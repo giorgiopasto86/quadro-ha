@@ -1047,11 +1047,12 @@ body:not(.in-ha) .haonly{display:none!important}
     <div class="card">
       <h2>WhatsApp dal Mac</h2>
       <div class="body" style="font-size:14px">
-        <p class="muted" style="margin-top:0">Sul Mac il pannello di condivisione non mostra WhatsApp. Ci pensa un Comando Rapido: lo crei una volta sola e poi il tasto verde «WhatsApp con il PDF» manda il file con il suo nome.</p>
+        <p class="muted" style="margin-top:0">Sul Mac il pannello di condivisione non mostra WhatsApp. Ci pensa un Comando Rapido: lo crei una volta sola e poi il tasto verde «WhatsApp con il PDF» copia il PDF e apre WhatsApp; scegli la chat e premi ⌘V.</p>
         <ol style="padding-left:20px;line-height:1.55">
           <li>Apri l'app <b>Comandi Rapidi</b> sul Mac e premi <b>+</b>. Chiamalo esattamente <b>Quadro WhatsApp</b>.</li>
-          <li>Aggiungi l'azione <b>Ottieni contenuti dell'URL</b> e lascia come URL l'<b>Input comando rapido</b>.</li>
-          <li>Aggiungi l'azione <b>Condividi</b> (condivide i Contenuti dell'URL). Fatto.</li>
+          <li>Aggiungi <b>Ottieni contenuti dell'URL</b> (URL = <b>Input comando rapido</b>).</li>
+          <li>Aggiungi <b>Copia negli appunti</b> (i Contenuti dell'URL).</li>
+          <li>Aggiungi <b>Apri app</b> → <b>WhatsApp</b>. Fatto.</li>
         </ol>
         <p class="muted" style="margin-bottom:0">La prima volta il Mac chiede il permesso di aprire Comandi Rapidi e di scaricare dal link: rispondi Consenti sempre.</p>
       </div>
@@ -1250,8 +1251,8 @@ const MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","
 function monthRange(ym){ const [y,m] = ym.split("-").map(Number); const last = new Date(y, m, 0).getDate();
   return [`${ym}-01`, `${ym}-${pad(last)}`]; }
 function shiftMonth(ym, k){ const [y,m] = ym.split("-").map(Number); const d = new Date(y, m-1+k, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; }
-function toast(text, err){ const d = document.createElement("div"); if (err) d.className = "err"; d.textContent = text;
-  $("#toast").appendChild(d); setTimeout(() => d.remove(), err ? 9000 : 4500); }
+function toast(text, err, ms){ const d = document.createElement("div"); if (err) d.className = "err"; d.textContent = text;
+  $("#toast").appendChild(d); setTimeout(() => d.remove(), ms || (err ? 9000 : 4500)); }
 function showMsg(sel, text, kind="err"){ $(sel).innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : ""; }
 function confirmBox(title, html){ return new Promise(res => {
   $("#mdTitle").textContent = title; $("#mdBody").innerHTML = html; $("#modal").classList.add("show");
@@ -2239,9 +2240,8 @@ async function whatsappDoc(d){
   let pubUrl = "";
   if (mac) { try { const j = await (await fetch(`api/pdflink?id=${d.id}&name=${encodeURIComponent(nm)}`, {cache: "no-store"})).json(); if (j.url) pubUrl = new URL(j.url, location.href).href; } catch (e) {} }
   if (mac && pubUrl) btns.push({label: "WhatsApp con il PDF (Comando Rapido)", cls: "green", fn: async () => {
-    try { await navigator.clipboard.writeText(text); } catch (e) {}
     location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Quadro WhatsApp")}&input=text&text=${encodeURIComponent(pubUrl)}`;
-    toast("Si apre il pannello: scegli WhatsApp e la chat. Il messaggio è copiato, incollalo con ⌘V se vuoi.");
+    toast("Si apre WhatsApp con il PDF già copiato: scegli la chat del cliente e premi ⌘V per allegarlo.", false, 9000);
   }});
   if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: mac && pubUrl ? "" : "green", fn: async () => {
     if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri la chat nell'app WhatsApp».");

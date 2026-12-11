@@ -1,9 +1,9 @@
 {
- "version": 82,
- "notes": "WhatsApp dal Mac: Comando Rapido pi\u00f9 semplice (2 azioni) con link sicuro al PDF che vale 15 minuti; testo di Impostazioni aggiornato",
+ "version": 83,
+ "notes": "WhatsApp dal Mac: il Comando Rapido copia il PDF e apre WhatsApp, poi \u2318V nella chat",
  "sha256": {
-  "server.py": "7d22876e884e77b4cf7dcae63f619223c1e6f44b178145c0eb4e41d6fa433389",
-  "index.html": "05b8335f37ea1bb954fc42b27686ac62f2231b83cbf16db5d790c0bc2d5836f1",
+  "server.py": "54122786b8198ec2a308c8546ba37d1a763be72d8dc724062346c04cefcded6f",
+  "index.html": "fd89281a0ce9d221deeaba0f689662e0de709efc2b0e45bc51c0bfa2bda46b66",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
