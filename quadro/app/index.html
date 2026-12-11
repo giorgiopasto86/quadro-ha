@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Quadro">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.png?v=79">
+<link rel="apple-touch-icon" href="icon.png?v=80">
 <title>Quadro · PGE</title>
 <style>
 :root{
@@ -1796,7 +1796,7 @@ async function updInfo(force){
   return r.json();
 }
 async function renderUpdate(force){
-  if (!S.addon) return;
+  if (!S.addon && !S.server) return;
   $("#updCard").classList.remove("hidden");
   $("#updState").textContent = "Controllo in corso…";
   try {
@@ -1824,7 +1824,7 @@ $("#updGo").onclick = async () => {
 const ST = { last: null };
 const fmtWhen = s => s ? new Date(s).toLocaleString("it-IT", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) : "–";
 async function renderStato(){
-  if (!S.addon) return;
+  if (!S.addon && !S.server) return;
   $("#statoCard").classList.remove("hidden");
   try {
     const st = await (await fetch("api/stato", {cache: "no-store"})).json(); ST.last = st;
@@ -2734,9 +2734,9 @@ $("#reload").onclick = () => { S.accounts = []; refresh(true); };
 async function start(){
   try {
     const ss = await (await fetch("api/session")).json();
-    S.onMac = !!ss.on_mac; S.addon = !!ss.addon; document.body.classList.toggle("in-ha", S.addon); fitNav();
+    S.onMac = !!ss.on_mac; S.addon = !!ss.addon; S.server = !!ss.online; document.body.classList.toggle("in-ha", S.addon); fitNav();
     if ((ss.v || 0) < APP_VERSION) $("#updBanner").classList.remove("hidden");
-    if (S.addon && ss.authed) updInfo(false).then(u => { if (u.available) { $("#updBanner").innerHTML = `C'è un aggiornamento di Quadro (versione ${u.latest}): vai in <b>Impostazioni</b> e premi <b>Aggiorna adesso</b>.`; $("#updBanner").classList.remove("hidden"); } }).catch(() => {});
+    if ((S.addon || S.server) && ss.authed) updInfo(false).then(u => { if (u.available) { $("#updBanner").innerHTML = `C'è un aggiornamento di Quadro (versione ${u.latest}): vai in <b>Impostazioni</b> e premi <b>Aggiorna adesso</b>.`; $("#updBanner").classList.remove("hidden"); } }).catch(() => {});
     $("#logoutBtn").classList.toggle("hidden", !ss.has_password || S.onMac);
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");

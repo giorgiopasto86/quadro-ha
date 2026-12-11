@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 79
+VERSION = 80
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -2569,8 +2569,8 @@ def update_fetch(name, base=None):
 
 
 def update_check(force=False):
-    if not ADDON:
-        return {"available": False, "current": VERSION, "error": "aggiornamenti solo su Home Assistant"}
+    if not (ADDON or ONLINE):
+        return {"available": False, "current": VERSION, "error": "aggiornamenti solo su Home Assistant o sul server"}
     if force or time.time() - _upd["t"] > 6 * 3600 or not _upd["info"]:
         try:
             info = json.loads(update_fetch("version.json", update_base()).decode())
@@ -2586,8 +2586,8 @@ def update_check(force=False):
 
 
 def update_apply():
-    if not ADDON:
-        raise ValueError("aggiornamenti solo su Home Assistant")
+    if not (ADDON or ONLINE):
+        raise ValueError("aggiornamenti solo su Home Assistant o sul server")
     base = update_base()
     info = json.loads(update_fetch("version.json", base).decode())
     latest = int(info.get("version") or 0)
@@ -2747,8 +2747,8 @@ def quadro_status():
 
 def update_rollback():
     """Torna alla versione installata prima dell'ultimo aggiornamento."""
-    if not ADDON:
-        raise ValueError("solo su Home Assistant")
+    if not (ADDON or ONLINE):
+        raise ValueError("solo su Home Assistant o sul server")
     old = UPDATE_DIR + ".old"
     sp = os.path.join(old, "server.py")
     if not os.path.exists(sp):
@@ -2830,11 +2830,12 @@ def main():
         print("  Lascia aperta questa finestra mentre lavori. Per chiudere: Ctrl+C\n")
         if not os.environ.get("PGE_NO_BROWSER"):
             threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    if ADDON and not os.environ.get("PGE_PREFLIGHT"):
+    if (ADDON or ONLINE) and not os.environ.get("PGE_PREFLIGHT"):
         threading.Thread(target=update_watch, daemon=True).start()
     if not ONLINE and not ADDON:
         threading.Thread(target=self_update_watch, daemon=True).start()
-    if not ONLINE and not os.environ.get("PGE_NO_NOTIFY"):
+    # sul server (ONLINE) servono anche qui: casella da Claude, copie giornaliere, agenda, posta
+    if not os.environ.get("PGE_NO_NOTIFY") and not os.environ.get("PGE_PREFLIGHT"):
         threading.Thread(target=notifier_loop, daemon=True).start()
     try:
         srv.serve_forever()
