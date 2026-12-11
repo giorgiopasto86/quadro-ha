@@ -1051,7 +1051,8 @@ body:not(.in-ha) .haonly{display:none!important}
         <ol style="padding-left:20px;line-height:1.55">
           <li>Apri l'app <b>Comandi Rapidi</b> sul Mac e premi <b>+</b>. Chiamalo esattamente <b>Quadro WhatsApp</b>.</li>
           <li>Aggiungi <b>Ottieni contenuti dell'URL</b> (URL = <b>Input comando rapido</b>).</li>
-          <li>Aggiungi <b>Copia negli appunti</b> (i Contenuti dell'URL). Fatto: la chat in WhatsApp la apre Quadro.</li>
+          <li>Aggiungi <b>Salva file</b>: cartella <b>Download</b>, togli «Chiedi dove salvare», attiva «Sovrascrivi se il file esiste».</li>
+          <li>Aggiungi <b>Esegui AppleScript</b> e incolla: <code>on run {input, parameters}</code> · <code>set the clipboard to (POSIX file (POSIX path of (item 1 of input)))</code> · <code>return input</code> · <code>end run</code> (una riga per pezzo). Fatto: la chat la apre Quadro e lì premi ⌘V.</li>
         </ol>
         <p class="muted" style="margin-bottom:0">La prima volta il Mac chiede il permesso di aprire Comandi Rapidi e di scaricare dal link: rispondi Consenti sempre.</p>
       </div>
@@ -2244,7 +2245,7 @@ async function whatsappDoc(d){
       <ol style="padding-left:20px;line-height:1.6;margin:8px 0 0"><li>Se il Mac chiede un permesso per Comandi Rapidi, premi <b>Consenti sempre</b>.</li>
       <li>Premi <b>Apri la chat</b>: si apre WhatsApp sul cliente con il messaggio già scritto.</li>
       <li>Nel campo del messaggio premi <b>⌘V</b>: compare il PDF da mandare.</li></ol>`,
-      [{label: "Apri la chat", cls: "green", fn: () => { openApp(); return true; }}, {label: "Chiudi"}]), 400);
+      [{label: "Apri la chat", cls: "green", fn: () => { if (waPhone) openApp(); else location.href = "whatsapp://"; return true; }}, {label: "Chiudi"}]), 400);
   }});
   if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: mac && pubUrl ? "" : "green", fn: async () => {
     if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri la chat nell'app WhatsApp».");
