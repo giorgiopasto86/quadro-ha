@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#211d1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#1a1d23" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,7 +14,7 @@
 <title>Quadro · PGE</title>
 <style>
 :root{
-  --bg:#f6f4f3; --panel:#ffffff; --ink:#221c1c; --muted:#6f6766; --line:#e7e1df;
+  --bg:#f4f5f7; --panel:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e6e8ec;
   --brand:#c4161c; --brand-dark:#9e1016; --brand-ink:#ffffff; --brand-soft:#fdeceb;
   --green:#1e7a46; --green-soft:#e4f3ea;
   --warn:#9a5b00; --warn-soft:#fdf1dc; --bad:#8f1414; --bad-soft:#f9dede; --ok:#1e7a46; --ok-soft:#e4f3ea;
@@ -177,7 +177,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:8px 10px 12px}
 .cal .dw{font-size:11.5px;color:var(--muted);text-align:center;padding:4px 0;text-transform:uppercase}
 .cal button{border:0;background:none;font:inherit;font-size:15px;padding:7px 0 9px;border-radius:10px;cursor:pointer;position:relative;color:var(--ink)}
-.cal button.out{color:#c9c2c0}
+.cal button.out{color:#c2c6cd}
 .cal button.today{font-weight:700;color:var(--brand)}
 .cal button.sel{background:var(--brand);color:#fff}
 .cal button.has::after{content:"";position:absolute;left:50%;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--brand)}
@@ -187,7 +187,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .ag-row .hr{flex:none;width:52px;font-weight:700;font-size:15px;color:var(--brand-dark)}
 .ag-row .tx{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
 .ag-row.past{opacity:.55}
-.ag-day{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#faf8f7;border-bottom:1px solid var(--line)}
+.ag-day{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#f7f8fa;border-bottom:1px solid var(--line)}
 .memo-add{display:flex;gap:8px}
 .edCliBox{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg, transparent)}
 .edCliHd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.edCliHd .muted{font-size:12.5px}
@@ -255,7 +255,7 @@ header .logout{background:#fff;border:1px solid var(--line);color:var(--ink);bor
 .col-in h2 .tot{color:var(--green)}
 .col-out{border-top:4px solid var(--brand)}
 .col-out h2 .tot{color:var(--brand)}
-.grp{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#faf8f7;border-bottom:1px solid var(--line);display:flex;gap:8px}
+.grp{padding:8px 16px;font-size:12.5px;font-weight:650;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#f7f8fa;border-bottom:1px solid var(--line);display:flex;gap:8px}
 .grp .s{margin-left:auto;font-variant-numeric:tabular-nums}
 .grp.late{color:var(--bad);background:var(--bad-soft)}
 .grp.now{color:#fff;background:var(--brand)}
@@ -372,7 +372,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .quadro{background:none;box-shadow:none;padding:0;gap:14px;margin-bottom:18px}
 .quadro::before,.quadro::after{display:none}
 .mod{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:none;padding:16px 18px;min-height:112px;color:var(--ink)}
-.mod:hover{border-color:#d9d1ce}
+.mod:hover{border-color:#cfd4dc}
 .mod .led{position:static;order:-1;width:10px;height:10px;margin-bottom:6px;box-shadow:none}
 .mod .led.g,.mod .led.a,.mod .led.r{box-shadow:none}
 .mod .led.g{background:#1e7a46}.mod .led.a{background:#c77700}.mod .led.r{background:var(--brand)}
@@ -385,7 +385,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   header h1 img{height:32px}
   nav{flex-direction:column;flex-wrap:nowrap;gap:2px;flex:1 0 auto}
   nav button{padding:8px 12px}
-  nav button{display:flex;align-items:center;gap:12px;text-align:left;padding:9px 12px;border-radius:10px;opacity:1;color:#4a4241;font-weight:500}
+  nav button{display:flex;align-items:center;gap:12px;text-align:left;padding:9px 12px;border-radius:10px;opacity:1;color:#3f4550;font-weight:500}
   nav button:hover{background:var(--bg);color:var(--ink)}
   nav button.on{background:var(--brand-soft);color:var(--brand);font-weight:650}
   nav button.on .badge{background:var(--brand);color:#fff}
@@ -480,19 +480,19 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .more-grid button.on{border-color:var(--brand);background:var(--brand-soft)}
 /* tema scuro automatico */
 @media (prefers-color-scheme:dark){
-  :root{--bg:#161314;--panel:#211d1e;--ink:#f1eceb;--muted:#a79e9c;--line:#3a3334;--brand:#e5393f;--brand-dark:#ff6b6f;--brand-soft:#3a1d1f;--green:#3fb06e;--green-soft:#173326;--ok:#3fb06e;--ok-soft:#173326;--warn:#e0a242;--warn-soft:#3a2b14;--bad:#ff7a7a;--bad-soft:#3d1c1d}
+  :root{--bg:#0f1115;--panel:#1a1d23;--ink:#f1f3f6;--muted:#9097a3;--line:#2a2e36;--brand:#e5393f;--brand-dark:#ff6b6f;--brand-soft:#3a1c20;--green:#3fb06e;--green-soft:#173326;--ok:#3fb06e;--ok-soft:#173326;--warn:#e0a242;--warn-soft:#3a2b14;--bad:#ff7a7a;--bad-soft:#3d1c1d}
   header,header nav{background:var(--panel)}
   nav button{color:var(--ink)}
-  @media (min-width:901px){nav button{color:#d6cfcd}}
-  th{background:#272223}
-  tbody tr:hover{background:#2a2526}
-  .grp,.ag-day{background:#272223}
-  label.f input,label.f select,label.f textarea,select.inl,input.inl,.memo-add input,.items .it .iDesc{background:#191617;color:var(--ink);border-color:var(--line)}
-  .cal button.out{color:#5d5556}
+  @media (min-width:901px){nav button{color:#c9ced6}}
+  th{background:#20242b}
+  tbody tr:hover{background:#22262d}
+  .grp,.ag-day{background:#20242b}
+  label.f input,label.f select,label.f textarea,select.inl,input.inl,.memo-add input,.items .it .iDesc{background:#14171c;color:var(--ink);border-color:var(--line)}
+  .cal button.out{color:#4a505a}
   .mod .led.g{background:#3fb06e}.mod .led.a{background:#e0a242}
-  #toast div{background:#f1eceb;color:#161314}
+  #toast div{background:#f1f3f6;color:#0f1115}
   .modal{background:rgba(0,0,0,.6)}
-  header h1 img{filter:brightness(0) invert(1) contrast(.9)}
+  header h1 img{filter:none;background:#fff;border-radius:8px;padding:4px 8px;box-sizing:content-box}
 }
 
 /* v51: iPhone, tasti e campi più grandi e leggibili ovunque */
