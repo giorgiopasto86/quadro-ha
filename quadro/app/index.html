@@ -1051,8 +1051,8 @@ body:not(.in-ha) .haonly{display:none!important}
         <ol style="padding-left:20px;line-height:1.55">
           <li>Apri l'app <b>Comandi Rapidi</b> sul Mac e premi <b>+</b>. Chiamalo esattamente <b>Quadro WhatsApp</b>.</li>
           <li>Aggiungi <b>Ottieni contenuti dell'URL</b> (URL = <b>Input comando rapido</b>).</li>
-          <li>Aggiungi <b>Salva file</b>: cartella <b>Download</b>, togli «Chiedi dove salvare», attiva «Sovrascrivi se il file esiste».</li>
-          <li>Aggiungi <b>Esegui AppleScript</b> e incolla: <code>on run {input, parameters}</code> · <code>set the clipboard to (POSIX file (POSIX path of (item 1 of input)))</code> · <code>return input</code> · <code>end run</code> (una riga per pezzo). Fatto: la chat la apre Quadro e lì premi ⌘V.</li>
+          <li>Aggiungi <b>Salva file</b>: togli «Chiedi dove salvare», attiva «Sovrascrivi se il file esiste».</li>
+          <li>Aggiungi <b>Copia negli appunti</b> (il File salvato). Fatto: la chat la apre Quadro e lì premi ⌘V.</li>
         </ol>
         <p class="muted" style="margin-bottom:0">La prima volta il Mac chiede il permesso di aprire Comandi Rapidi e di scaricare dal link: rispondi Consenti sempre.</p>
       </div>
@@ -2239,7 +2239,7 @@ async function whatsappDoc(d){
   const btns = [];
   let pubUrl = "";
   if (mac) { try { const j = await (await fetch(`api/pdflink?id=${d.id}&name=${encodeURIComponent(nm)}`, {cache: "no-store"})).json(); if (j.url) pubUrl = new URL(j.url, location.href).href; } catch (e) {} }
-  if (mac && pubUrl) btns.push({label: "WhatsApp con il PDF (Comando Rapido)", cls: "green", fn: async () => {
+  if (mac && pubUrl) btns.push({label: "Manda il PDF su WhatsApp", cls: "green", fn: async () => {
     location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Quadro WhatsApp")}&input=text&text=${encodeURIComponent(pubUrl)}`;
     setTimeout(() => sheet("Ora apri la chat", `<p>Il Comando Rapido sta copiando il PDF <b>${esc(file.name)}</b>.</p>
       <ol style="padding-left:20px;line-height:1.6;margin:8px 0 0"><li>Se il Mac chiede un permesso per Comandi Rapidi, premi <b>Consenti sempre</b>.</li>
@@ -2247,18 +2247,19 @@ async function whatsappDoc(d){
       <li>Nel campo del messaggio premi <b>⌘V</b>: compare il PDF da mandare.</li></ol>`,
       [{label: "Apri la chat", cls: "green", fn: () => { if (waPhone) openApp(); else location.href = "whatsapp://"; return true; }}, {label: "Chiudi"}]), 400);
   }});
-  if (canShare) btns.push({label: "WhatsApp con il PDF allegato", cls: mac && pubUrl ? "" : "green", fn: async () => {
+  if (canShare && !(mac && pubUrl)) btns.push({label: "WhatsApp con il PDF allegato", cls: "green", fn: async () => {
     if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri la chat nell'app WhatsApp».");
   }});
-  btns.push({label: "Apri la chat nell'app WhatsApp", cls: canShare ? "" : "green", fn: async () => {
+  if (!(mac && pubUrl)) btns.push({label: "Apri la chat nell'app WhatsApp", cls: canShare ? "" : "green", fn: async () => {
     dlPdf();
     setTimeout(openApp, 800);
     toast("Si apre la chat del cliente nell'app WhatsApp con il messaggio pronto: trascina il PDF dalla cartella Download.");
   }});
   btns.push({label: "Chiudi"});
-  sheet("Invia con WhatsApp", `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
-    <p class="muted" style="font-size:13.5px">${canShare ? "«WhatsApp con il PDF allegato»: si apre il pannello di condivisione, scegli <b>WhatsApp</b> e poi la chat del cliente: parte il PDF. Il messaggio è già copiato, se vuoi incollalo nella chat (⌘V)." : "Apro la chat del cliente nell'app WhatsApp con il messaggio già scritto; il PDF lo trovi nella cartella Download."}</p>
-    ${mac && pubUrl ? `<p class="muted" style="font-size:13px">Dal Mac usa il tasto verde: serve il Comando Rapido «Quadro WhatsApp» (si crea una volta sola, istruzioni in Impostazioni → WhatsApp dal Mac).</p>` : ""}
+  sheet("Invia con WhatsApp", mac && pubUrl
+    ? `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p><p class="muted" style="font-size:13.5px">Premi il tasto verde, poi «Apri la chat» e nella chat premi <b>⌘V</b>.</p>`
+    : `<p>Il PDF <b>${esc(file.name)}</b> è pronto.</p>
+    <p class="muted" style="font-size:13.5px">${canShare ? "«WhatsApp con il PDF allegato»: si apre il pannello di condivisione, scegli <b>WhatsApp</b> e poi la chat del cliente: parte il PDF. Il messaggio è già copiato, se vuoi incollalo nella chat." : "Apro la chat del cliente nell'app WhatsApp con il messaggio già scritto; il PDF lo trovi nella cartella Download."}</p>
     ${d.entity && d.entity.phone ? "" : `<p class="muted" style="font-size:13px">Nella scheda del cliente non c'è il telefono: WhatsApp ti farà scegliere la chat.</p>`}`, btns);
   return true;
 }
