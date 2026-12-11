@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 91
+VERSION = 92
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1081,7 +1081,7 @@ def ha_mobile_devices():
     return sorted(out)
 
 
-NOTIFY_KINDS = ("pagare", "incassare", "aperte", "agenda", "casella", "aggiornamenti")
+NOTIFY_KINDS = ("pagare", "incassare", "aperte", "agenda", "casella", "aggiornamenti", "ricevute")
 
 
 def kind_on(k, conf=None):
@@ -1737,6 +1737,40 @@ def sdi_messages(conf):
                 msgs.append(("Quadro · SdI", "Fattura scartata", f"La fattura n. {n} a {(d.get('entity') or {}).get('name', '')} è stata scartata dallo SdI. Aprila in Documenti per vedere il motivo."))
     return msgs, new
 
+
+
+def einv_messages(conf):
+    """Fatture elettroniche dei fornitori arrivate in Fatture in Cloud (da registrare o già registrate da sole)."""
+    if not conf.get("token") or not conf.get("company_id"):
+        return [], None
+    cid = conf["company_id"]
+    found = {}
+    try:
+        for d in fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50}).get("data") or []:
+            found[f"p{d.get('id')}"] = d
+    except Exception as e:
+        log_err("fatture ricevute (da registrare)", e)
+    for d in fic_get(conf, f"/c/{cid}/received_documents", {"type": "expense", "fieldset": "detailed", "sort": "-id", "per_page": 30}).get("data") or []:
+        if d.get("e_invoice"):
+            found[f"r{d.get('id')}"] = d
+    first = "einv_seen" not in conf
+    seen = set(conf.get("einv_seen") or [])
+    msgs, sigs = [], set()
+    for k, d in found.items():
+        ent = d.get("entity") or {}
+        name = ent.get("name") if isinstance(ent, dict) else ""
+        name = name or d.get("entity_name") or d.get("sender_name") or "un fornitore"
+        amt = d.get("amount_gross") or d.get("amount_net")
+        sig = f"s{name.lower()}|{amt}"
+        sigs.add(sig)
+        if k in seen or sig in seen:
+            continue
+        seen.add(sig)
+        num = d.get("invoice_number") or d.get("number") or ""
+        body = f"{name}" + (f" · n. {num}" if num else "") + (f" · {euro(amt)}" if amt else "")
+        msgs.append(("Quadro · Fattura ricevuta", "Nuova fattura elettronica", body + ("" if k.startswith("r") else " · da registrare")))
+    allk = sorted(seen | set(found) | sigs)[-800:]
+    return ([] if first else msgs[:8]), allk
 
 
 # ---------- posta (IMAP / SMTP) ---------------------------------------------
@@ -2741,14 +2775,24 @@ def notifier_loop():
                 except Exception as e:
                     log_err("casella", e)
             conf = load_conf()
-            if conf.get("notify_on", True) and conf.get("token") and conf.get("company_id"):
+            if conf.get("token") and conf.get("company_id"):
                 now = datetime.now()
                 hhmm = (conf.get("notify_time") or "08:30")
-                if now.weekday() < 5 and now.strftime("%H:%M") >= hhmm and conf.get("last_daily") != now.date().isoformat():
+                if conf.get("notify_on", True) and now.weekday() < 5 and now.strftime("%H:%M") >= hhmm and conf.get("last_daily") != now.date().isoformat():
                     msgs = daily_messages(conf)
                     for m in msgs:
                         notify(*m)
                     conf_set(last_daily=now.date().isoformat())
+                if kind_on("ricevute", conf) and time.time() - STATE.get("einv_t", 0) > 900:
+                    STATE["einv_t"] = time.time()
+                    try:
+                        emsgs, ekeys = einv_messages(conf)
+                        for m in emsgs:
+                            notify(*m)
+                        if ekeys is not None:
+                            conf_set(einv_seen=ekeys)
+                    except Exception as e:
+                        log_err("fatture ricevute", e)
                 if conf.get("notify_sdi", True) and time.time() - last_sdi > 1800:
                     last_sdi = time.time()
                     msgs, new = sdi_messages(conf)
