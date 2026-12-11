@@ -1,9 +1,9 @@
 {
- "version": 90,
- "notes": "Notifiche dal server su iPhone e Mac (notifiche web): Impostazioni \u2192 Notifiche \u2192 Attiva le notifiche qui",
+ "version": 91,
+ "notes": "Notifiche: scegli quali ricevere (da pagare, da incassare, da fatturare, appuntamenti, SdI, mail, lavori di Claude, aggiornamenti); clienti in ritardo solo dalle scadenze dal 12/12/2026 in poi",
  "sha256": {
-  "server.py": "3b4d45fd26b60254281b4326e4b235afd415434629c81fa6931235c322875707",
-  "index.html": "d42ec777af9c83bf203b30d4ed039afbe4ee09668db5c9f561fac9ce08053b39",
+  "server.py": "001a4c99e44ad7bc8aa7bd1bf52960974d29b017705a87f8aefc492e7b78ebc9",
+  "index.html": "f7c6ab6a345bc51e3a6b52750bc08234d383ef8290d9ef1bcaa191c2a0c57834",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

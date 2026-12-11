@@ -208,6 +208,11 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .tag.src .ico{width:12px;height:12px}
 .tag.src.doc{background:var(--ok-soft);color:var(--ok)}
 .tag.src.man{background:var(--bg);color:var(--muted)}
+.nk-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:6px}
+.nk{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)}
+.nk:last-child{border-bottom:0}.nk.sub{padding-left:34px}
+.nk input[type=checkbox]{flex:none;margin-top:2px}
+.nk b{display:block;font-weight:600}.nk small{display:block;color:var(--muted);font-size:12.5px}
 .apr-sum{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;padding:16px 18px}
 .apr-sum b{font-size:26px;font-variant-numeric:tabular-nums;color:var(--brand)}
 .apr-sum .muted{font-size:14px}
@@ -1165,7 +1170,19 @@ body:not(.in-ha) .haonly{display:none!important}
       <h2 id="notifTitle">Notifiche sul Mac</h2>
       <div class="body">
         <p class="muted" style="margin-top:0" id="notifDesc">Arrivano nell'angolo dello schermo anche a pagina chiusa, finché il Mac è acceso. Se il Mac è spento all'ora scelta, arrivano appena lo riaccendi.</p>
-        <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="nOn"> Riepilogo del mattino (dal lunedì al venerdì): cosa pagare oggi e in settimana, clienti in ritardo</label>
+        <div style="font-weight:600;margin:4px 0 6px">Quali notifiche vuoi</div>
+        <div class="nk-list">
+          <label class="nk"><input type="checkbox" id="nOn"> <span><b>Riepilogo del mattino</b><small>dal lunedì al venerdì, all'ora scelta qui sotto</small></span></label>
+          <label class="nk sub"><input type="checkbox" class="nKind" data-k="pagare"> <span><b>Da pagare</b><small>scadenze fornitori di oggi e della settimana</small></span></label>
+          <label class="nk sub"><input type="checkbox" class="nKind" data-k="incassare"> <span><b>Da incassare</b><small>fatture clienti in scadenza oggi e in ritardo</small></span></label>
+          <label class="nk sub" style="align-items:center"><span style="width:22px"></span><span class="muted" style="font-size:13px">Clienti in ritardo: solo scadenze dal <input type="date" id="nLateFrom" style="font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--ink)"></span></label>
+          <label class="nk sub"><input type="checkbox" class="nKind" data-k="aperte"> <span><b>Da fatturare</b><small>il lunedì, i lavori ancora da fatturare</small></span></label>
+          <label class="nk"><input type="checkbox" class="nKind" data-k="agenda"> <span><b>Appuntamenti</b><small>quelli di oggi alle 7 e l'avviso prima di ognuno</small></span></label>
+          <label class="nk"><input type="checkbox" id="nSdi"> <span><b>Scarti dello SdI</b><small>se una fattura elettronica viene scartata</small></span></label>
+          <label class="nk"><input type="checkbox" id="nMail"> <span><b>Mail nuove</b><small>nella casella PGE</small></span></label>
+          <label class="nk"><input type="checkbox" class="nKind" data-k="casella"> <span><b>Lavori fatti da Claude</b><small>preventivi, mail, Da fatturare messi dalla casella</small></span></label>
+          <label class="nk"><input type="checkbox" class="nKind" data-k="aggiornamenti"> <span><b>Aggiornamenti di Quadro</b></span></label>
+        </div>
         <div class="grid" style="margin:10px 0 6px;max-width:420px"><label class="f">Ora del riepilogo <input type="time" id="nTime" value="08:30"></label></div>
         <div id="nPushBox" class="hidden" style="margin:4px 0 14px;padding:12px;border:1px solid var(--line);border-radius:12px">
           <div style="font-weight:600;margin-bottom:4px">Notifiche su questo dispositivo</div>
@@ -1175,7 +1192,6 @@ body:not(.in-ha) .haonly{display:none!important}
         </div>
         <div id="nDevBox" class="hidden" style="margin:4px 0 14px"><div style="font-weight:600;margin-bottom:6px">Manda le notifiche a</div><div id="nDevs"></div>
           <p class="muted" style="font-size:13px;margin:6px 0 0">Se non spunti nessun dispositivo arrivano a tutti quelli con l'app Home Assistant.</p></div>
-        <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="nSdi"> Avvisami se lo SdI scarta una fattura (controllo ogni mezz'ora)</label>
         <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
           <button class="btn primary" id="nSaveNotif">Salva</button>
           <button class="btn" id="nTest">Manda una notifica di prova adesso</button>
@@ -1818,6 +1834,8 @@ function renderNotif(){
   }
   $("#notifCard").classList.toggle("hidden", !show); if (!show) return;
   $("#nOn").checked = c.notify_on !== false; $("#nSdi").checked = c.notify_sdi !== false; $("#nTime").value = c.notify_time || "08:30";
+  $("#nMail").checked = c.mail_notify !== false; $("#nLateFrom").value = c.notify_late_from || "";
+  document.querySelectorAll(".nKind").forEach(x => { x.checked = (c.notify_kinds || {})[x.dataset.k] !== false; });
   if (S.addon) fetch("api/notify-devices", {cache: "no-store"}).then(r => r.json()).then(j => {
     const nice = k => k.replace(/^mobile_app_/, "").replace(/_/g, " ").replace(/\b\w/g, m => m.toUpperCase());
     $("#nDevBox").classList.toggle("hidden", !(j.devices || []).length);
@@ -1826,7 +1844,9 @@ function renderNotif(){
 }
 $("#nSaveNotif").onclick = async () => {
   const sel = [...document.querySelectorAll(".nDev:checked")].map(x => x.value);
-  await saveConf(Object.assign({ notify_on: $("#nOn").checked, notify_sdi: $("#nSdi").checked, notify_time: $("#nTime").value || "08:30" }, S.addon ? { notify_targets: sel } : {}));
+  const kinds = {}; document.querySelectorAll(".nKind").forEach(x => { kinds[x.dataset.k] = x.checked; });
+  await saveConf(Object.assign({ notify_on: $("#nOn").checked, notify_sdi: $("#nSdi").checked, notify_time: $("#nTime").value || "08:30",
+    mail_notify: $("#nMail").checked, notify_kinds: kinds, notify_late_from: $("#nLateFrom").value || "" }, S.addon ? { notify_targets: sel } : {}));
   toast("Notifiche salvate.");
 };
 $("#nTest").onclick = async () => {

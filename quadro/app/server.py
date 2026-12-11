@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 90
+VERSION = 91
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -752,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
                   "notify_on", "notify_time", "notify_sdi", "vat_sub", "vat_fin", "vat_v",
                   "mail_user", "mail_pass", "mail_name", "mail_imap_host", "mail_imap_port",
                   "mail_smtp_host", "mail_smtp_port", "mail_notify", "mail_sign",
-                  "inbox_on"):
+                  "inbox_on", "notify_kinds", "notify_late_from"):
             if k in data:
                 if k in ("token", "mail_pass"):
                     v = (data[k] or "").strip()
@@ -762,6 +762,12 @@ class Handler(BaseHTTPRequestHandler):
                     conf[k] = data[k]
         if "mail_user" in data and data.get("mail_user") != load_conf().get("mail_user"):
             conf.pop("mail_last_uid", None)
+        if "notify_kinds" in data:
+            nk = data.get("notify_kinds") if isinstance(data.get("notify_kinds"), dict) else {}
+            conf["notify_kinds"] = {k: bool(nk[k]) for k in NOTIFY_KINDS if k in nk}
+        if "notify_late_from" in data:
+            lf = str(data.get("notify_late_from") or "")
+            conf["notify_late_from"] = lf if re.fullmatch(r"\d{4}-\d{2}-\d{2}", lf) else ""
         if "notify_targets" in data:
             nt = data.get("notify_targets") or []
             conf["notify_targets"] = [str(x) for x in nt if isinstance(x, str) and re.fullmatch(r"mobile_app_\w{1,80}", x)][:10] if isinstance(nt, list) else []
@@ -1075,7 +1081,16 @@ def ha_mobile_devices():
     return sorted(out)
 
 
-def notify(title, subtitle, body):
+NOTIFY_KINDS = ("pagare", "incassare", "aperte", "agenda", "casella", "aggiornamenti")
+
+
+def kind_on(k, conf=None):
+    return ((conf or load_conf()).get("notify_kinds") or {}).get(k, True) is not False
+
+
+def notify(title, subtitle, body, kind=None):
+    if kind and not kind_on(kind):
+        return
     sys.stderr.write(f"  [notifica] {title} | {subtitle} | {body}\n")
     if ADDON:
         try:
@@ -1602,16 +1617,16 @@ def inbox_tick(conf):
             if r["type"] == "ha":
                 pass      # richiesta di Claude a Home Assistant: nessuna notifica
             elif r["type"] == "mail":
-                notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}")
+                notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}", kind="casella")
             elif r["type"] == "offerta":
-                notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}")
+                notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}", kind="casella")
             elif r["type"] == "dico_firma":
-                notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.")
+                notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.", kind="casella")
             elif r["type"] == "aperta":
-                notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA")
+                notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
             else:
                 label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
-                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""))
+                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""), kind="casella")
             inbox_log_add({"when": when, "file": f["name"], "ok": True, **r})
             n += 1
         except Exception as e:
@@ -1620,7 +1635,7 @@ def inbox_tick(conf):
                 dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/errori/{f['name']}", "autorename": True})
             except Exception:
                 pass
-            notify("Quadro", "File da Claude non importato", f"{f['name']}: {err}")
+            notify("Quadro", "File da Claude non importato", f"{f['name']}: {err}", kind="casella")
             inbox_log_add({"when": when, "file": f["name"], "ok": False, "error": err})
     return n
 
@@ -1658,6 +1673,7 @@ def daily_messages(conf):
     pay = open_installments(fic_list(conf, f"/c/{cid}/received_documents", dict(q, type="expense")))
     inc = open_installments(fic_list(conf, f"/c/{cid}/issued_documents", dict(q, type="invoice")))
     msgs = []
+    late_from = conf.get("notify_late_from") or ""
     p_today = [r for r in pay if r[0] == t]
     p_week = [r for r in pay if t < r[0] <= week_end]
     p_late = [r for r in pay if r[0] < t]
@@ -1668,9 +1684,9 @@ def daily_messages(conf):
         parts.append(f"in settimana {ns(len(p_week))} per {euro(sum(r[1] for r in p_week))}")
     if p_late:
         parts.append(f"in arretrato {ns(len(p_late))} per {euro(sum(r[1] for r in p_late))}")
-    if parts:
+    if parts and kind_on("pagare", conf):
         msgs.append(("Quadro · Da pagare", "Scadenze fornitori", cap("; ".join(parts)) + "."))
-    i_late = [r for r in inc if r[0] < t]
+    i_late = [r for r in inc if r[0] < t and r[0] >= late_from]
     i_today = [r for r in inc if r[0] == t]
     parts = []
     if i_today:
@@ -1679,9 +1695,10 @@ def daily_messages(conf):
         names = sorted({r[2] for r in i_late})
         who = ", ".join(names[:3]) + (f" e altri {len(names) - 3}" if len(names) > 3 else "")
         parts.append(f"in ritardo {ns(len(i_late))} per {euro(sum(r[1] for r in i_late))} ({who})")
-    if parts:
+    if parts and kind_on("incassare", conf):
         msgs.append(("Quadro · Da incassare", "Fatture clienti", cap("; ".join(parts)) + "."))
-    msgs += aperte_messages(today)
+    if kind_on("aperte", conf):
+        msgs += aperte_messages(today)
     return msgs
 
 
@@ -2665,7 +2682,7 @@ def agenda_tick(conf):
             if start - timedelta(minutes=x["avviso"]) <= now <= start + timedelta(minutes=5):
                 where = f" · {x['place']}" if x.get("place") else ""
                 when = "domani" if start.date() != now.date() else "oggi"
-                notify("Quadro", "Appuntamento", f"{when} alle {x['time']}: {x['text']}{where}")
+                notify("Quadro", "Appuntamento", f"{when} alle {x['time']}: {x['text']}{where}", kind="agenda")
                 x["notified"] = key
                 changed = True
         if changed:
@@ -2674,11 +2691,13 @@ def agenda_tick(conf):
         todays = sorted((x for x in items if x.get("date") == today), key=lambda x: x.get("time") or "99")
         if todays:
             body = "; ".join((f"{x['time']} " if x.get("time") else "") + x["text"] for x in todays[:6])
-            notify("Quadro", f"Oggi {len(todays)} appuntament{'o' if len(todays) == 1 else 'i'}", body)
+            notify("Quadro", f"Oggi {len(todays)} appuntament{'o' if len(todays) == 1 else 'i'}", body, kind="agenda")
         conf_set(last_agenda_day=today)
 
 
 def notifier_loop():
+    if not load_conf().get("notify_late_from"):
+        conf_set(notify_late_from="2026-12-12")
     last_inbox = 0.0
     last_sdi = 0.0
     last_mail = 0.0
@@ -2865,7 +2884,7 @@ def update_watch():
             r = update_check(force=True)
             if r.get("available") and r.get("latest") != notified:
                 notified = r["latest"]
-                notify("Quadro", "Aggiornamento", "C'è una nuova versione di Quadro: aprila e vai in Impostazioni > Aggiorna.")
+                notify("Quadro", "Aggiornamento", "C'è una nuova versione di Quadro: aprila e vai in Impostazioni > Aggiorna.", kind="aggiornamenti")
         except Exception:
             pass
         time.sleep(6 * 3600)
