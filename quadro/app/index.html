@@ -208,6 +208,18 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .tag.src .ico{width:12px;height:12px}
 .tag.src.doc{background:var(--ok-soft);color:var(--ok)}
 .tag.src.man{background:var(--bg);color:var(--muted)}
+#tab-set:not(.hidden){display:flex;flex-direction:column;max-width:760px}
+.set-title{font-size:26px;margin:4px 0 14px;order:0}
+.set-grp{font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:14px 4px 8px}
+#tab-set .card{margin-bottom:10px;order:6}
+#tab-set #setMsg{order:0}
+#notifCard{order:1!important}#updCard{order:2!important}#mailCard{order:3!important}#waCard{order:4!important}
+#tab-set .card.acc>h2{cursor:pointer;user-select:none;border-bottom:0}
+#tab-set .card.acc>h2::after{content:"›";margin-left:auto;font-size:22px;line-height:1;color:var(--muted);transition:transform .15s}
+#tab-set .card.acc.open>h2{border-bottom:1px solid var(--line)}
+#tab-set .card.acc.open>h2::after{transform:rotate(90deg)}
+#tab-set .card.acc:not(.open)>:not(h2){display:none!important}
+#tab-set .card.acc>h2 .sub{font-weight:500;font-size:13px;color:var(--muted);margin-left:8px}
 .nk-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:6px}
 .nk{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)}
 .nk:last-child{border-bottom:0}.nk.sub{padding-left:34px}
@@ -1042,6 +1054,8 @@ body:not(.in-ha) .haonly{display:none!important}
 
   <!-- IMPOSTAZIONI -->
   <section id="tab-set" class="hidden">
+    <h1 class="set-title">Impostazioni</h1>
+    <div class="set-grp" style="order:5">Altre impostazioni</div>
     <div id="setMsg"></div>
     <div class="card hidden" id="updCard">
       <h2>Aggiornamenti</h2>
@@ -1053,7 +1067,7 @@ body:not(.in-ha) .haonly{display:none!important}
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="waCard">
       <h2>WhatsApp dal Mac</h2>
       <div class="body" style="font-size:14px">
         <p class="muted" style="margin-top:0">Sul Mac il pannello di condivisione non mostra WhatsApp. Ci pensa un Comando Rapido: lo crei una volta sola e poi il tasto verde «WhatsApp con il PDF» copia il PDF e apre la chat del cliente; premi ⌘V.</p>
@@ -1077,7 +1091,7 @@ body:not(.in-ha) .haonly{display:none!important}
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="ficCard">
       <h2>Collegamento a Fatture in Cloud</h2>
       <div class="body">
         <p id="tokState" class="muted"></p>
@@ -1213,7 +1227,7 @@ body:not(.in-ha) .haonly{display:none!important}
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="tokGuideCard">
       <h2>Come ottenere il token (una volta sola)</h2>
       <div class="body">
         <ol class="steps">
@@ -1932,7 +1946,19 @@ $("#statoRestore").onclick = async () => {
       toast(`Recuperato: ${j.n} voci.`); M.items = null; A.items = null; OF.items = null; renderStato();
     }}]);
 };
+function setAccordion(){
+  document.querySelectorAll("#tab-set > .card").forEach(card => {
+    if (card.classList.contains("acc")) return;
+    card.classList.add("acc");
+    card.querySelector("h2").addEventListener("click", () => card.classList.toggle("open"));
+  });
+  const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
+  $("#waCard").classList.toggle("hidden", !mac);
+  $("#tokGuideCard").classList.toggle("hidden", !!S.conf.has_token);
+  if (!S.conf.has_token) { $("#ficCard").classList.add("open"); $("#tokGuideCard").classList.add("open"); }
+}
 async function renderSettings(){
+  setAccordion();
   renderUpdate(false); renderStato();
   renderLan(); renderNotif(); renderMailSettings(); renderInbox();
   if (S.conf.company_id) { loadRef().then(renderVatSettings).catch(() => {}); }
