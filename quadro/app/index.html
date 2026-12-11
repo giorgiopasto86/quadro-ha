@@ -201,6 +201,13 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .apr-row .a{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .apr-row .a small{display:block;font-weight:500;color:var(--muted);font-size:12.5px}
 .apr-row.done .c,.apr-row.done .a{color:var(--muted);font-weight:500}
+.apr-row{border-left:4px solid transparent}
+.apr-row.is-doc{border-left-color:var(--ok)}
+.apr-row.is-man{border-left-color:var(--line)}
+.tag.src{font-weight:600;vertical-align:2px;margin-left:4px;display:inline-flex;align-items:center;gap:4px}
+.tag.src .ico{width:12px;height:12px}
+.tag.src.doc{background:var(--ok-soft);color:var(--ok)}
+.tag.src.man{background:var(--bg);color:var(--muted)}
 .apr-sum{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;padding:16px 18px}
 .apr-sum b{font-size:26px;font-variant-numeric:tabular-nums;color:var(--brand)}
 .apr-sum .muted{font-size:14px}
@@ -3423,7 +3430,8 @@ function aprAge(d){
 }
 function aprRow(x){
   const days = Math.round((new Date(todayIso()) - new Date(x.data)) / 864e5);
-  return `<div class="apr-row${x.fatturata ? " done" : ""}" data-apr="${esc(x.id)}"><div class="w"><div class="c">${esc(x.cliente)}</div>
+  const src = x.doc_id ? `<span class="tag src doc">${ICO.clip}${esc(DT(x.doc_type).one)}${x.doc_num ? " n. " + esc(x.doc_num) : ""}</span>` : `<span class="tag src man">${ICO.pen}a mano</span>`;
+  return `<div class="apr-row ${x.doc_id ? "is-doc" : "is-man"}${x.fatturata ? " done" : ""}" data-apr="${esc(x.id)}"><div class="w"><div class="c">${esc(x.cliente)} ${src}</div>
     <div class="l">${x.lavoro ? esc(x.lavoro) + " · " : ""}${dIt(x.data)}${x.doc_gone ? ` · <span class="tag late">documento eliminato</span>` : ""}${x.fatturata ? (x.fattura ? ` · fattura n. ${esc(x.fattura)}` : " · fatturato") : days > 30 ? ` · <span class="tag late">${aprAge(x.data)}</span>` : ` · ${aprAge(x.data)}`}</div></div>
     <div class="a">${eurA(x.importo)}<small>+ IVA ${x.iva === "sub" || x.iva === "fin" ? "0%" : esc(x.iva || "22") + "%"}</small></div></div>`;
 }
