@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 93
+VERSION = 94
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -2986,6 +2986,8 @@ def snapshot_daily():
 
 BACKUP_KEEP = 30
 BACKUP_SKIP = ("app", "app.old", "app.new", "storico")
+BACKUP_SECRET_FILES = {"config.json": ("token", "secret", "password", "mail_pass", "dbx_key", "dbx_secret", "dbx_refresh"),
+                       "push.json": ("d",), "options.json": ("token", "password", "app_password")}
 
 
 def offsite_backup(conf, force=False):
@@ -3000,7 +3002,21 @@ def offsite_backup(conf, force=False):
         for name in sorted(os.listdir(CONF_DIR)):
             if name in BACKUP_SKIP or name.endswith(".bak") or ".rovinato-" in name or name.endswith(".new") or name.startswith("."):
                 continue
-            tar.add(os.path.join(CONF_DIR, name), arcname="data/" + name)
+            full = os.path.join(CONF_DIR, name)
+            if name in BACKUP_SECRET_FILES:
+                # niente credenziali nel backup: token FiC, password posta, chiavi Dropbox e notifiche
+                try:
+                    with open(full, encoding="utf-8") as fh:
+                        obj = json.load(fh)
+                    obj = {k: v for k, v in obj.items() if k not in BACKUP_SECRET_FILES[name]}
+                    raw_j = json.dumps(obj, ensure_ascii=False, indent=1).encode()
+                    ti = tarfile.TarInfo("data/" + name)
+                    ti.size, ti.mtime = len(raw_j), int(time.time())
+                    tar.addfile(ti, io.BytesIO(raw_j))
+                except Exception as e:
+                    log_err("backup", e)
+                continue
+            tar.add(full, arcname="data/" + name)
     raw = buf.getvalue()
     dbx_upload(conf, f"/backup/quadro-{today}.tar.gz", raw)
     try:
