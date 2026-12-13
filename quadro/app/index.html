@@ -1264,7 +1264,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 95;
+const APP_VERSION = 96;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2483,7 +2483,6 @@ $("#edSave").onclick = async () => {
       const pmId = Number($("#edPayMethod").value);
       const pm = (S.ref.pms || []).find(m => m.id === pmId);
       if (pmId) { data.payment_method = pm ? { ...pm } : { id: pmId }; data.show_payment_method = true; }   // stampa modalità e coordinate bancarie nel PDF
-      if (pm && /bonific/i.test(pm.name || "") && !pmBank(pm).iban) toast(`Il metodo «${pm.name}» in Fatture in Cloud non ha l'IBAN: aggiungilo in Impostazioni → Metodi di pagamento, sennò nel PDF non compare.`, true);
       data.e_invoice = $("#edEi").value === "1";
       if (data.e_invoice) {
         data.ei_data = { payment_method: $("#edEiPm").value };

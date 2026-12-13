@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 95
+VERSION = 96
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1528,6 +1528,16 @@ def inbox_import(conf, d):
         rows = aperte_add([d["aperta"]] if isinstance(d.get("aperta"), dict) else d["aperte"])
         return {"type": "aperta", "id": None, "number": "", "cliente": ", ".join(sorted({r["cliente"] for r in rows})),
                 "net": round(sum(r["importo"] for r in rows), 2), "client_created": False, "n": len(rows)}
+    if isinstance(d, dict) and (isinstance(d.get("memo"), dict) or isinstance(d.get("memo"), list)):
+        new = [d["memo"]] if isinstance(d["memo"], dict) else d["memo"]
+        cur = memo_load()
+        now = datetime.now().isoformat(timespec="seconds")
+        add = [{"text": str(m.get("text") or ""), "group": m.get("group") or "ufficio", "cat": m.get("cat") or "",
+                "date": str(m.get("date") or ""), "done": False, "created": now} for m in new if isinstance(m, dict)]
+        if not [m for m in add if m["text"].strip()]:
+            raise ValueError("promemoria senza testo")
+        memo_save(cur + add, [x.get("id") for x in cur])
+        return {"type": "memo", "id": None, "number": "", "cliente": "; ".join(m["text"][:60] for m in add), "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("offerta"), dict):
         o = off_save(d["offerta"])
         return {"type": "offerta", "id": None, "number": o["numero"], "cliente": o["fornitore"], "net": o["importo"] or 0,
@@ -1622,6 +1632,8 @@ def inbox_tick(conf):
                 notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}", kind="casella")
             elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.", kind="casella")
+            elif r["type"] == "memo":
+                notify("Quadro", "Promemoria aggiunto", r["cliente"], kind="casella")
             elif r["type"] == "aperta":
                 notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
             else:

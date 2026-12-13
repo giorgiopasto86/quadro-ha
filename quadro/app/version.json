@@ -1,9 +1,9 @@
 {
- "version": 95,
- "notes": "Elimina anche le fatture non inviate allo SdI (i lavori tornano in Da fatturare); Fai la fattura da un documento crea la fattura elettronica",
+ "version": 96,
+ "notes": "Tolto l'avviso IBAN (falso allarme); la casella da Claude pu\u00f2 aggiungere promemoria",
  "sha256": {
-  "server.py": "6d0f06b05ab085190e76b3023b4b8c0b388c9968990b8165e5c03876fc1192cb",
-  "index.html": "692c91aeccf58862a96630d63f020e5eb0f28a404269a75d5b02fc65236f2cdf",
+  "server.py": "577bcaac94c89d69da2e62124d20c80e3e723c109a3c15cb83b4b49045e10531",
+  "index.html": "30a56362cba474e850f0d446bc0ecadba559fd75a09bd2febbd0cca950dc57d5",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
