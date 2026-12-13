@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 96
+VERSION = 97
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1081,7 +1081,7 @@ def ha_mobile_devices():
     return sorted(out)
 
 
-NOTIFY_KINDS = ("pagare", "incassare", "aperte", "agenda", "casella", "aggiornamenti", "ricevute")
+NOTIFY_KINDS = ("pagare", "incassare", "aperte", "agenda", "casella", "aggiornamenti", "ricevute", "sdi_invio")
 
 
 def kind_on(k, conf=None):
@@ -1749,6 +1749,42 @@ def sdi_messages(conf):
                 msgs.append(("Quadro · SdI", "Fattura scartata", f"La fattura n. {n} a {(d.get('entity') or {}).get('name', '')} è stata scartata dallo SdI. Aprila in Documenti per vedere il motivo."))
     return msgs, new
 
+
+
+SDI_TODO = ("not_sent", "missing", None, "")
+
+
+def sdi_unsent_messages(conf):
+    """Fatture elettroniche emesse ma non ancora inviate allo SdI: primo avviso dopo 2 ore, poi una volta al giorno dopo l'ora del riepilogo."""
+    if not conf.get("token") or not conf.get("company_id"):
+        return []
+    cid = conf["company_id"]
+    since = (date.today() - timedelta(days=90)).isoformat()
+    todo = []
+    for typ in ("invoice", "credit_note"):
+        for d in fic_list(conf, f"/c/{cid}/issued_documents", {"type": typ, "fieldset": "detailed", "q": f"date >= '{since}'"}):
+            if d.get("e_invoice") and d.get("ei_status") in SDI_TODO:
+                todo.append(d)
+    now = time.time()
+    today = date.today().isoformat()
+    first = {str(k): v for k, v in (conf.get("sdi_unsent_first") or {}).items()}
+    rem = {str(k): v for k, v in (conf.get("sdi_unsent_rem") or {}).items()}
+    ids = [str(d["id"]) for d in todo]
+    first = {k: first.get(k, now) for k in ids}
+    rem = {k: rem[k] for k in ids if k in rem}
+    after_hour = datetime.now().strftime("%H:%M") >= (conf.get("notify_time") or "08:30")
+    due = [d for d in todo if now - first[str(d["id"])] >= 7200 and rem.get(str(d["id"])) != today
+           and (str(d["id"]) not in rem or after_hour)]
+    msgs = []
+    if due:
+        for d in due:
+            rem[str(d["id"])] = today
+        nums = ", ".join(f"n. {d.get('number') or ''}{d.get('numeration') or ''} ({(d.get('entity') or {}).get('name', '')})" for d in todo[:4])
+        n = len(todo)
+        msgs.append(("Quadro · SdI", "Da inviare allo SdI",
+                     f"{n} fattur{'a' if n == 1 else 'e'} non ancora inviat{'a' if n == 1 else 'e'}: {nums}{' e altre' if n > 4 else ''}. Aprile in Quadro e premi «Invia allo SdI»."))
+    conf_set(sdi_unsent_first=first, sdi_unsent_rem=rem)
+    return msgs
 
 
 def einv_messages(conf):
@@ -2805,6 +2841,13 @@ def notifier_loop():
                             conf_set(einv_seen=ekeys)
                     except Exception as e:
                         log_err("fatture ricevute", e)
+                if kind_on("sdi_invio", conf) and time.time() - STATE.get("sdi_todo_t", 0) > 1800:
+                    STATE["sdi_todo_t"] = time.time()
+                    try:
+                        for m in sdi_unsent_messages(conf):
+                            notify(*m)
+                    except Exception as e:
+                        log_err("fatture da inviare", e)
                 if conf.get("notify_sdi", True) and time.time() - last_sdi > 1800:
                     last_sdi = time.time()
                     msgs, new = sdi_messages(conf)

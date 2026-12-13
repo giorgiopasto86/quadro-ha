@@ -192,6 +192,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px}
 .edCliBox{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg, transparent)}
 .edCliHd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.edCliHd .muted{font-size:12.5px}
 @media (max-width:720px){.edCliBox .grid{grid-template-columns:1fr 1fr;gap:8px 10px}.edCliBox .f.wide{grid-column:1/-1}.edCliBox .f{min-width:0}.edCliBox input{min-width:0;width:100%}}
+.hsdi{margin-bottom:16px;border-left:4px solid var(--brand)}.hsdi .sdi-row{display:flex;justify-content:space-between;gap:10px;padding:10px 16px;border-top:1px solid var(--line);cursor:pointer}.hsdi .sdi-row:first-child{border-top:0}.hsdi .sdi-row b{font-weight:600}
 .hapr{margin-bottom:16px}.hapr h2>span{display:flex;align-items:baseline;gap:8px}
 .hapr-tot{font-size:15px;font-weight:700;color:var(--brand);text-transform:none;letter-spacing:0}
 .apr-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -702,6 +703,7 @@ body:not(.in-ha) .haonly{display:none!important}
       <button data-q="fatt"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span class="ql">Nuova fattura</span><span class="qs">Fattura</span></button>
       <button data-q="mail"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Mail</button>
     </nav>
+    <section class="hcard hsdi hidden" id="hSdiCard"><h2><span>Da inviare allo SdI <span class="hapr-tot" id="hSdiN"></span></span><button class="hlink" data-go="doc">Documenti</button></h2><div id="hSdi"></div></section>
     <section class="hcard hapr" id="hAprCard"><h2><span>Da fatturare <span class="hapr-tot" id="hAprTot"></span></span><button class="hlink" data-go="apr">Tutti</button></h2><div id="hApr"><div class="loading">Carico…</div></div></section>
     <div class="hgrid">
       <section class="hcard"><h2>Agenda<button class="hlink" data-go="ag">Apri</button></h2><div id="hAg"><div class="loading">Carico…</div></div></section>
@@ -1193,6 +1195,7 @@ body:not(.in-ha) .haonly{display:none!important}
           <label class="nk sub"><input type="checkbox" class="nKind" data-k="aperte"> <span><b>Da fatturare</b><small>il lunedì, i lavori ancora da fatturare</small></span></label>
           <label class="nk"><input type="checkbox" class="nKind" data-k="agenda"> <span><b>Appuntamenti</b><small>quelli di oggi alle 7 e l'avviso prima di ognuno</small></span></label>
           <label class="nk"><input type="checkbox" class="nKind" data-k="ricevute"> <span><b>Fatture ricevute</b><small>quando arriva una fattura elettronica di un fornitore (controllo ogni 15 minuti)</small></span></label>
+          <label class="nk"><input type="checkbox" class="nKind" data-k="sdi_invio"> <span><b>Fatture da inviare allo SdI</b><small>se una fattura elettronica emessa non è ancora stata inviata: dopo 2 ore e poi ogni mattina</small></span></label>
           <label class="nk"><input type="checkbox" id="nSdi"> <span><b>Scarti dello SdI</b><small>se una fattura elettronica viene scartata</small></span></label>
           <label class="nk"><input type="checkbox" id="nMail"> <span><b>Mail nuove</b><small>nella casella PGE</small></span></label>
           <label class="nk"><input type="checkbox" class="nKind" data-k="casella"> <span><b>Lavori fatti da Claude</b><small>preventivi, mail, Da fatturare messi dalla casella</small></span></label>
@@ -1264,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 96;
+const APP_VERSION = 97;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -3382,6 +3385,7 @@ async function renderToday(force){
     $("#hMail").innerHTML = rows.length ? rows.map(m => `<div class="hmail" data-uid="${m.uid}"><span class="av">${esc(ini(mailName(m.from)))}</span><div class="w"><div class="f">${esc(mailName(m.from))}</div><div class="s">${esc(m.subject)}</div></div></div>`).join("")
       : `<div class="empty">Nessuna mail da leggere.</div>`;
   })().catch(e => { $("#hMail").innerHTML = `<div class="empty">Posta non raggiungibile: ${esc(e.message)}</div>`; led("#ledMail", "r"); }));
+  jobs.push(renderHomeSdi().catch(() => {}));
   jobs.push(renderHomeApr(force).catch(e => { $("#hApr").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
   await Promise.all(jobs);
   homeSave();
@@ -3420,6 +3424,7 @@ $("#tab-home").addEventListener("change", e => memoToggle(e, renderToday));
 $("#tab-home").addEventListener("click", async e => {
   const go = e.target.closest("[data-go]"); if (go) return setTab(go.dataset.go);
   const ag = e.target.closest("[data-ag]"); if (ag) { const x = (A.items || []).find(i => i.id === ag.dataset.ag); if (x) agEdit(x); return; }
+  const sd = e.target.closest("#hSdi [data-sdi]"); if (sd) { openDoc(Number(sd.dataset.sdi)).catch(err => toast(err.message, true)); return; }
   const ar = e.target.closest("#hApr [data-apr]"); if (ar) { const x = (P.items || []).find(i => i.id === ar.dataset.apr); if (x) aprOpen(x); return; }
   const mt = e.target.closest("#hMemo .tx"); if (mt) { const x = M.items.find(i => i.id === mt.closest("[data-id]").dataset.id); if (x) memoEdit(x); return; }
   const ml = e.target.closest("[data-uid]"); if (ml) { setTab("mail"); setTimeout(() => openMail(Number(ml.dataset.uid)).catch(() => {}), 300); return; }
@@ -3544,6 +3549,17 @@ function aprRow(x){
   return `<div class="apr-row ${x.doc_id ? "is-doc" : "is-man"}${x.fatturata ? " done" : ""}" data-apr="${esc(x.id)}"><div class="w"><div class="c">${esc(x.cliente)} ${src}</div>
     <div class="l">${x.lavoro ? esc(x.lavoro) + " · " : ""}${dIt(x.data)}${x.doc_gone ? ` · <span class="tag late">documento eliminato</span>` : ""}${x.fatturata ? (x.fattura ? ` · fattura n. ${esc(x.fattura)}` : " · fatturato") : days > 30 ? ` · <span class="tag late">${aprAge(x.data)}</span>` : ` · ${aprAge(x.data)}`}</div></div>
     <div class="a">${eurA(x.importo)}<small>+ IVA ${x.iva === "sub" || x.iva === "fin" ? "0%" : esc(x.iva || "22") + "%"}</small></div></div>`;
+}
+// fatture elettroniche emesse e non ancora inviate allo SdI (ultimi 90 giorni)
+async function renderHomeSdi(){
+  if (!S.conf.has_token || !S.conf.company_id) { $("#hSdiCard").classList.add("hidden"); return; }
+  const since = new Date(); since.setDate(since.getDate() - 90);
+  const q = {fieldset: "detailed", q: `date >= '${iso(since)}'`};
+  const all = (await Promise.all(["invoice", "credit_note"].map(type => listAll(`${C()}/issued_documents`, {...q, type})))).flat();
+  const todo = all.filter(d => d.e_invoice && ["not_sent", "missing", null, undefined, ""].includes(d.ei_status)).sort((a, b) => (a.date || "") < (b.date || "") ? -1 : 1);
+  $("#hSdiCard").classList.toggle("hidden", !todo.length);
+  $("#hSdiN").textContent = todo.length ? String(todo.length) : "";
+  $("#hSdi").innerHTML = todo.map(d => `<div class="sdi-row" data-sdi="${d.id}"><span><b>${esc(DT(d.type).one)} n. ${esc(String(d.number ?? ""))}${esc(d.numeration || "")}</b> · ${esc((d.entity && d.entity.name) || "")}<div class="muted" style="font-size:13px">${dIt(d.date)}</div></span><span>${eur(r2(d.amount_gross ?? d.amount_net ?? 0))}</span></div>`).join("");
 }
 async function renderHomeApr(force){
   if (!P.items || force) await aprLoad();
