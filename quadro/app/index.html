@@ -1264,7 +1264,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 69;
+const APP_VERSION = 95;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2260,7 +2260,7 @@ async function openDoc(id){
     toast(`SdI: ${r.reason || "nessun motivo indicato"}${r.code ? " (" + r.code + ")" : ""}`, true); return true; }});
   if (["quote","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Trasforma in fattura", fn: () => transformDoc(d)});
   if (["order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Da fatturare", cls:"primary", fn: () => aprFromDoc(d)});
-  if (["quote","proforma","order","delivery_note","work_report"].includes(d.type)) btns.push({label:"Elimina", cls:"danger", fn: () => deleteDoc(d)});
+  if (["quote","proforma","order","delivery_note","work_report"].includes(d.type) || ((d.type === "invoice" || d.type === "credit_note") && !sdiLocked)) btns.push({label:"Elimina", cls:"danger", fn: () => deleteDoc(d)});
   btns.push({label:"Chiudi", cls:""});
   sheet(`${t.one} ${d.number ?? ""}${d.numeration || ""}`, html, btns);
 }
@@ -2380,7 +2380,7 @@ async function transformDoc(d, aprIds){
   $("#sheet").classList.remove("show");
   if (S.tab !== "doc") { S.docType = "invoice"; setTab("doc"); }
   S.editDoc = null;
-  await openEditor({ ...draft, type:"invoice", date: todayIso(), entity: draft.entity || d.entity, items_list: draft.items_list || d.items_list,
+  await openEditor({ ...draft, type:"invoice", e_invoice: true, date: todayIso(), entity: draft.entity || d.entity, items_list: draft.items_list || d.items_list,
     visible_subject: draft.visible_subject || d.visible_subject, notes: draft.notes ?? d.notes, _apr: aprIds && aprIds.length ? aprIds : null }, `Fattura da ${DT(d.type).one.toLowerCase()} n. ${d.number}`).catch(e => toast(e.message, true));
   return true;
 }
@@ -2587,9 +2587,17 @@ async function orderTemplate(){
 async function deleteDoc(d){
   const t = DT(d.type);
   if (!await confirmBox(`Eliminare ${t.one.toLowerCase()} n. ${d.number ?? ""}${d.numeration || ""}?`,
-    `<p><b>${esc((d.entity && d.entity.name) || "")}</b> · ${dIt(d.date)} · ${eur(r2(d.amount_net || 0))}</p><p>Lo cancello da Fatture in Cloud. <b>Non si può annullare.</b></p>`)) return true;
+    `<p><b>${esc((d.entity && d.entity.name) || "")}</b> · ${dIt(d.date)} · ${eur(r2(d.amount_net || 0))}</p><p>Lo cancello da Fatture in Cloud. <b>Non si può annullare.</b></p>${d.type === "invoice" || d.type === "credit_note" ? `<p class="muted">Se è l'ultima emessa, il numero torna libero per la prossima. Se non è l'ultima resta un buco nella numerazione.</p>` : ""}`)) return true;
   await api("DELETE", `${C()}/issued_documents/${d.id}`);
-  toast(`${t.one} eliminato.`);
+  toast(`${t.one} eliminat${t.one.endsWith("a") ? "a" : "o"}.`);
+  if (d.type === "invoice") {   // i lavori fatturati con questa fattura tornano in «Da fatturare»
+    try {
+      if (!P.items) await aprLoad();
+      const num = `${d.number ?? ""}${d.numeration || ""}`, yr = String(d.date || "").slice(0, 4);
+      const back = P.items.filter(x => x.fatturata && String(x.fattura || "") === num && (!x.fatt_at || x.fatt_at.slice(0, 4) === yr));
+      if (back.length) { for (const x of back) Object.assign(x, {fatturata: false, fattura: "", fatt_at: ""}); await aprSave(); toast(`Rimesso in «Da fatturare»: ${back.map(x => x.cliente).join(", ")}.`); }
+    } catch (e) {}
+  }
   if (S.tab === "cli" && S.cli.id) openClient(S.cli.id).catch(() => {}); else renderDocs().catch(() => {});
 }
 
