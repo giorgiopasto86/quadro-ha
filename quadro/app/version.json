@@ -1,9 +1,9 @@
 {
- "version": 112,
- "notes": "Registrazione fatture ricevute: solo conto di pagamento (come in Fatture in Cloud), preso dall'ultima fattura del fornitore",
+ "version": 113,
+ "notes": "Nuova sezione Listino materiali: articoli dalle fatture I.F.EL. dell'ultimo anno con ultimo prezzo d'acquisto, ricarico 30% e 50%, storico prezzi",
  "sha256": {
-  "server.py": "3af8f60653010a301436648fd81dbbff4cd30abf00775b4ddcd49efbe1b81f13",
-  "index.html": "678ad4d3ffbb156fe24070602d470594873959b13f82b41eff4f90a202927d5b",
+  "server.py": "a99e01efad3a68d401f73a1370507e34b705e7d43707ca0520ecb68cc20d6a06",
+  "index.html": "8a37ee05f477f263dab4ed7857ecfeacb5c68ef58868a9c2676bf6940bb0f967",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 112
+VERSION = 113
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -464,6 +464,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"data": agenda_load()})
         if path == "/api/aperte":
             return self.send_json(200, {"data": aperte_load()})
+        if path == "/api/listino":
+            L = listino_load()
+            return self.send_json(200, {"items": list(L["items"].values()), "fatture": len(L["docs"]), "updated": L.get("updated"),
+                                        "fornitori": L["fornitori"], "state": {k: v for k, v in LISTINO_STATE.items() if k != "last"}})
         if path == "/api/dico":
             return self.send_json(200, {"data": dico_list()})
         if path == "/api/cantieri":
@@ -537,6 +541,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"data": memo_save(data.get("items"), data.get("base_ids"))})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e) or "dati non validi"})
+        if path == "/api/listino/import":
+            data = json.loads(self.read_body() or b"{}")
+            dal = str(data.get("dal") or "")
+            ok = listino_import_bg(load_conf(), fornitore=str(data.get("fornitore") or "I.F.EL")[:60],
+                                   dal=dal if re.fullmatch(r"\d{4}-\d{2}-\d{2}", dal) else None, force=bool(data.get("force")))
+            return self.send_json(200, {"ok": ok, "state": {k: v for k, v in LISTINO_STATE.items() if k != "last"}})
         if path == "/api/aperte":
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -1729,6 +1739,141 @@ def recv_file(conf, kind, doc_id):
     return {"type": "file", "name": name or "fattura", "mime": mime, "b64": base64.b64encode(raw).decode()}
 
 
+# ---------- listino materiali (dalle fatture elettroniche dei fornitori) ----------
+LISTINO_FILE = os.path.join(CONF_DIR, "listino.json")
+LISTINO_LOCK = threading.Lock()
+LISTINO_SKIP = r"spese\s*(di\s*)?(incasso|trasporto|bancarie)|contributo\s*spese|trasporto|riga ausiliaria|bollo|arrotondament"
+
+
+def listino_load():
+    return read_json(LISTINO_FILE, {"items": {}, "docs": {}, "fornitori": []})
+
+
+def _xt(el, name):
+    for e in el.iter():
+        if e.tag.split("}")[-1] == name:
+            return (e.text or "").strip()
+    return ""
+
+
+def _xall(el, name):
+    return [e for e in el.iter() if e.tag.split("}")[-1] == name]
+
+
+def invoice_lines(xml_text):
+    """Righe di una fattura elettronica: codice, descrizione, unità, quantità, prezzo netto pagato (dopo gli sconti)."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_text.encode("utf-8") if isinstance(xml_text, str) else xml_text)
+    out = []
+    for l in _xall(root, "DettaglioLinee"):
+        desc = _xt(l, "Descrizione")
+        try:
+            qty = float(_xt(l, "Quantita") or 0)
+            tot = float(_xt(l, "PrezzoTotale") or 0)
+            unit = float(_xt(l, "PrezzoUnitario") or 0)
+        except ValueError:
+            continue
+        if qty <= 0 or tot <= 0 or re.search(LISTINO_SKIP, desc or "", re.I):
+            continue
+        codes = {}
+        for c in _xall(l, "CodiceArticolo"):
+            t, v = _xt(c, "CodiceTipo"), _xt(c, "CodiceValore")
+            if v:
+                codes[t or "COD"] = v
+        sc = []
+        for sm in _xall(l, "ScontoMaggiorazione"):
+            pc = _xt(sm, "Percentuale")
+            if pc:
+                sc.append(("-" if _xt(sm, "Tipo") == "SC" else "+") + pc.rstrip("0").rstrip(".") + "%")
+        code = next((codes[k] for k in codes if k.upper() not in ("EAN", "EAN13")), "") or next(iter(codes.values()), "")
+        out.append({"codice": code, "ean": codes.get("EAN") or codes.get("EAN13") or "", "descrizione": desc, "um": _xt(l, "UnitaMisura"),
+                    "qta": qty, "listino": round(unit, 4), "sconti": " ".join(sc), "netto": round(tot / qty, 4), "iva": _xt(l, "AliquotaIVA")})
+    return out
+
+
+LISTINO_STATE = {"running": False, "msg": "", "done": 0, "tot": 0}
+
+
+def listino_import(conf, fornitore="I.F.EL", dal=None, force=False):
+    """Legge le fatture registrate del fornitore dal giorno indicato e aggiorna il listino (ultimo prezzo + storico)."""
+    cid = conf["company_id"]
+    dal = dal or (date.today() - timedelta(days=365)).isoformat()
+    key = re.sub(r"[^a-z0-9]", "", fornitore.lower())
+    docs = fic_list(conf, f"/c/{cid}/received_documents", {"type": "expense", "fieldset": "detailed", "q": f"date >= '{dal}'"})
+    docs = [d for d in docs if key in re.sub(r"[^a-z0-9]", "", str((d.get("entity") or {}).get("name") or "").lower())]
+    docs.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)))
+    LISTINO_STATE.update(tot=len(docs), done=0)
+    with LISTINO_LOCK:
+        L = listino_load()
+    added, read, errors = 0, 0, []
+    for d in docs:
+        LISTINO_STATE["done"] += 1
+        did = str(d["id"])
+        if did in L["docs"] and not force:
+            continue
+        try:
+            f = recv_file(conf, "doc", int(did))
+        except Exception as e:
+            errors.append(f"{d.get('invoice_number')}: {e}")
+            continue
+        if f.get("type") != "xml":
+            errors.append(f"{d.get('invoice_number')}: file non XML")
+            continue
+        try:
+            lines = invoice_lines(f["xml"])
+        except Exception as e:
+            errors.append(f"{d.get('invoice_number')}: {e}")
+            continue
+        read += 1
+        ent = (d.get("entity") or {}).get("name") or fornitore
+        ref = {"data": d.get("date"), "fattura": d.get("invoice_number"), "doc_id": d["id"]}
+        for ln in lines:
+            k = (re.sub(r"[^a-z0-9]", "", ent.lower())[:20] + "|" + (ln["codice"] or ln["descrizione"].lower()))[:200]
+            it = L["items"].get(k) or {"fornitore": ent, "codice": ln["codice"], "ean": ln["ean"], "descrizione": ln["descrizione"],
+                                         "um": ln["um"], "storico": []}
+            if not it.get("ean") and ln["ean"]:
+                it["ean"] = ln["ean"]
+            h = [x for x in it["storico"] if not (x.get("doc_id") == d["id"] and x.get("netto") == ln["netto"])]
+            h.append(dict(ref, netto=ln["netto"], listino=ln["listino"], sconti=ln["sconti"], qta=ln["qta"]))
+            h.sort(key=lambda x: str(x.get("data") or ""))
+            it["storico"] = h[-30:]
+            last = it["storico"][-1]
+            it.update(descrizione=ln["descrizione"] if last.get("doc_id") == d["id"] else it["descrizione"], netto=last["netto"],
+                      listino=last.get("listino"), sconti=last.get("sconti", ""), data=last.get("data"), fattura=last.get("fattura"),
+                      iva=ln["iva"] or it.get("iva"), acquisti=len(it["storico"]),
+                      min=min(x["netto"] for x in it["storico"]), max=max(x["netto"] for x in it["storico"]))
+            if k not in L["items"]:
+                added += 1
+            L["items"][k] = it
+        L["docs"][did] = {"data": d.get("date"), "numero": d.get("invoice_number"), "righe": len(lines)}
+    if fornitore not in L["fornitori"]:
+        L["fornitori"].append(fornitore)
+    L["updated"] = datetime.now().isoformat(timespec="minutes")
+    with LISTINO_LOCK:
+        cur = listino_load()          # tengo eventuali modifiche fatte nel frattempo
+        cur["items"].update(L["items"]); cur["docs"].update(L["docs"]); cur["fornitori"] = L["fornitori"]; cur["updated"] = L["updated"]
+        write_json(LISTINO_FILE, cur)
+    return {"fatture": len(docs), "lette": read, "articoli_nuovi": added, "articoli": len(cur["items"]), "errori": errors[:10]}
+
+
+def listino_import_bg(conf, **kw):
+    if LISTINO_STATE["running"]:
+        return False
+    def run():
+        LISTINO_STATE.update(running=True, msg="Leggo le fatture…")
+        try:
+            r = listino_import(conf, **kw)
+            LISTINO_STATE["msg"] = f"Lette {r['lette']} fatture: {r['articoli']} articoli ({r['articoli_nuovi']} nuovi)." + (f" Problemi: {len(r['errori'])}." if r["errori"] else "")
+            LISTINO_STATE["last"] = r
+        except Exception as e:
+            LISTINO_STATE["msg"] = f"Errore: {e}"
+            log_err("listino", e)
+        finally:
+            LISTINO_STATE["running"] = False
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
 def recv_read(conf, m):
     """Fatture ricevute dai fornitori: quelle arrivate dallo SdI ancora da registrare e le ultime registrate."""
     cid = conf["company_id"]
@@ -1834,6 +1979,13 @@ def inbox_import(conf, d):
         docs = fic_find_docs(conf, d["leggi"], d["leggi"].get("quanti") or 3)
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps([doc_summary(x) for x in docs], ensure_ascii=False, indent=1, default=str).encode("utf-8"))
         return {"type": "ha", "id": None, "number": "", "cliente": "lettura documenti", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("listino"), dict):
+        m = d["listino"]
+        r = listino_import(conf, fornitore=str(m.get("fornitore") or "I.F.EL"), dal=m.get("dal"), force=bool(m.get("force")))
+        if d.get("risposta"):
+            nm = re.sub(r"[^\w.\- ]", "_", str(d["risposta"]))[:80] or "listino"
+            dbx_upload(conf, f"/risposte/{nm}.json", json.dumps(r, ensure_ascii=False, indent=1).encode("utf-8"))
+        return {"type": "ha", "id": None, "number": "", "cliente": f"listino: {r['articoli']} articoli", "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("ricevute"), dict):
         name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "ricevute"))[:80] or "ricevute"
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps(recv_read(conf, d["ricevute"]), ensure_ascii=False, indent=1, default=str).encode("utf-8"))
@@ -3198,6 +3350,11 @@ def notifier_loop():
                             conf_set(einv_seen=ekeys)
                     except Exception as e:
                         log_err("fatture ricevute", e)
+                if time.time() - STATE.get("listino_t", 0) > 6 * 3600 and os.path.exists(LISTINO_FILE):
+                    STATE["listino_t"] = time.time()      # nuove fatture dei fornitori già nel listino: aggiorno da solo
+                    for forn in listino_load().get("fornitori") or []:
+                        if not listino_import_bg(conf, fornitore=forn, dal=(date.today() - timedelta(days=60)).isoformat()):
+                            break
                 if kind_on("sdi_invio", conf) and time.time() - STATE.get("sdi_todo_t", 0) > 1800:
                     STATE["sdi_todo_t"] = time.time()
                     try:
