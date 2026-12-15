@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 105
+VERSION = 106
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1630,15 +1630,27 @@ def doc_summary(d):
 
 def recv_summary(d, pending=False):
     ent = d.get("entity") or {}
-    return {"id": d.get("id"), "stato": "da registrare (arrivata dallo SdI)" if pending else "registrata",
-            "fornitore": (ent.get("name") if isinstance(ent, dict) else None) or d.get("entity_name") or d.get("sender_name"),
+    ex = d.get("extracted_data") or {}
+    ex = ex if isinstance(ex, dict) else {}
+    exe = ex.get("entity") if isinstance(ex.get("entity"), dict) else {}
+    out = {"id": d.get("id"), "stato": "da registrare (arrivata dallo SdI)" if pending else "registrata",
+            "fornitore": (ent.get("name") if isinstance(ent, dict) else None) or d.get("supplier_name") or exe.get("name") or d.get("entity_name") or d.get("sender_name"),
             "piva": (ent.get("vat_number") if isinstance(ent, dict) else None) or d.get("entity_vat_number") or d.get("sender_vat_number"),
-            "numero": d.get("invoice_number") or d.get("number"), "data": d.get("date"), "arrivata": d.get("created_at") or d.get("date_received"),
+            "numero": d.get("invoice_number") or d.get("number") or ex.get("invoice_number") or ex.get("number"),
+            "data": d.get("emssion_date") or d.get("emission_date") or d.get("date"), "arrivata": d.get("created_at") or d.get("date_received") or (d.get("date") if pending else None),
             "imponibile": d.get("amount_net"), "iva": d.get("amount_vat"), "totale": d.get("amount_gross"),
-            "descrizione": d.get("description"), "categoria": d.get("category"), "elettronica": d.get("e_invoice"),
+            "descrizione": d.get("description") or d.get("subject"), "categoria": d.get("category"), "elettronica": d.get("e_invoice"),
             "scadenze": [{"data": p.get("due_date"), "importo": p.get("amount"), "stato": p.get("status")} for p in d.get("payments_list") or []],
             "righe": [{"titolo": i.get("name"), "descrizione": i.get("description"), "qta": i.get("qty"), "prezzo": i.get("net_price"),
                        "iva": (i.get("vat") or {}).get("value")} for i in d.get("items_list") or []]}
+    if pending:
+        out["file"] = d.get("filename")
+        if d.get("import_error"):
+            out["errore_importazione"] = d.get("import_error")
+        if not out["fornitore"]:      # chiavi grezze per capire dove FiC mette i dati
+            out["grezzo"] = {k: v for k, v in d.items() if k not in ("attachment_url",) and not isinstance(v, (list, dict))}
+            out["grezzo_estratti"] = ex
+    return out
 
 
 def recv_read(conf, m):
@@ -1648,7 +1660,16 @@ def recv_read(conf, m):
     forn = str(m.get("fornitore") or "").strip().lower()
     out = []
     try:
-        for d in fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50}).get("data") or []:
+        try:
+            plist = fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50, "fieldset": "detailed", "type": "expense"}).get("data") or []
+        except Exception:
+            plist = fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50}).get("data") or []
+        for d in plist:
+            if not d.get("supplier_name") and d.get("id"):
+                try:
+                    d = (fic_get(conf, f"/c/{cid}/received_documents/pending/{int(d['id'])}", {"fieldset": "detailed"}) or {}).get("data") or d
+                except Exception:
+                    pass
             out.append(recv_summary(d, True))
     except Exception as e:
         out.append({"errore": f"fatture da registrare non lette: {e}"})
