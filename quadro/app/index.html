@@ -651,7 +651,7 @@ body:not(.in-ha) .haonly{display:none!important}
     <div class="ngrp">Lavori e clienti</div>
     <button data-tab="cant"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20M4 20V10l8-6 8 6v10M9 20v-6h6v6"/></svg><span class="nl">Cantieri</span></button>
     <button data-tab="cli" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span class="nl">Clienti</span></button>
-    <button data-tab="doc" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Preventivi e fatture</span></button>
+    <button data-tab="doc"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
     <button data-tab="apr" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span class="nl">Da fatturare</span><span class="badge hidden" id="aprBadge"></span></button>
     <div class="ngrp">Fornitori</div>
     <button data-tab="acq" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/></svg><span class="nl">Fatture fornitori</span></button>
@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 101;
+const APP_VERSION = 102;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -3731,7 +3731,27 @@ function aprOpen(x){
   } else {
     btns.push({label: "Rimetti da fatturare", fn: async () => { Object.assign(x, {fatturata: false, fattura: "", fatt_at: ""}); await aprSave(); if (S.tab === "apr") renderApr(); }});
   }
-  btns.push({label: "Modifica", fn: async () => { aprEdit(x); return true; }});
+  if (x.doc_id && !x.doc_gone) {
+    const docName = `${(DT(x.doc_type) || {}).one || "documento"} n. ${x.doc_num || ""}`.trim();
+    btns.push({label: `Vedi il PDF (${docName})`, fn: async () => {
+      const w = window.open("about:blank", "_blank");
+      try {
+        const d = (await api("GET", `${C()}/issued_documents/${x.doc_id}?fieldset=detailed`)).data;
+        if (!d.url) throw new ApiError("Il PDF di questo documento non è disponibile.");
+        if (w) w.location.href = d.url; else window.open(d.url, "_blank", "noopener");
+      } catch (e) { if (w) w.close(); throw e; }
+      return true; }});
+    btns.push({label: `Modifica il documento`, fn: async () => {
+      const d = (await api("GET", `${C()}/issued_documents/${x.doc_id}?fieldset=detailed`)).data;
+      const locked = (d.type === "invoice" || d.type === "credit_note") && d.e_invoice &&
+        ["sent","pending","processing","accepted","manual_accepted","not_delivered","no_response"].includes(d.ei_status);
+      if (locked) throw new ApiError("Documento già inviato allo SdI: non si può modificare.");
+      $("#sheet").classList.remove("show");
+      if (S.tab !== "doc") setTab("doc");
+      await openEditor(d, `Modifica ${DT(d.type).one.toLowerCase()} n. ${d.number ?? ""}${d.numeration || ""}`, d);
+      return true; }});
+  }
+  btns.push({label: x.doc_id && !x.doc_gone ? "Modifica la voce" : "Modifica", fn: async () => { aprEdit(x); return true; }});
   btns.push({label: "Elimina", cls: "danger", fn: async () => { if (!await confirmBox("Eliminare?", `<p>${esc(x.cliente)} · ${eurA(x.importo)}. Non si può annullare.</p>`)) return true;
     P.items = P.items.filter(i => i !== x); await aprSave(); if (S.tab === "apr") renderApr(); }});
   btns.push({label: "Chiudi"});
