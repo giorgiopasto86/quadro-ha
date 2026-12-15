@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 97
+VERSION = 98
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1448,14 +1448,25 @@ def inbox_vat(conf, d):
     return pick["id"]
 
 
-def inbox_client(conf, d):
+def inbox_client(conf, d, create=True):
     cid = conf["company_id"]
     name = str(d.get("cliente") or "").strip()
     if not name:
         raise ValueError("manca il cliente")
-    found = next((c for c in fic_list(conf, f"/c/{cid}/entities/clients", {"fields": "id,name"})
-                  if (c.get("name") or "").strip().lower() == name.lower()), None)
+    allc = fic_list(conf, f"/c/{cid}/entities/clients", {"fields": "id,name"})
+    found = next((c for c in allc if (c.get("name") or "").strip().lower() == name.lower()), None)
     created = False
+    if not found and not create:
+        # nome dettato a voce: cerco un cliente che contenga tutte le parole (es. "Nerozzi compressori" → "Nerozzi Compressori S.r.l.")
+        norm = lambda t: re.sub(r"[^a-z0-9 ]", " ", t.lower())
+        words = [w for w in norm(name).split() if len(w) > 1]
+        simili = [c for c in allc if words and all(w in norm(c.get("name") or "").split() or w in norm(c.get("name") or "") for w in words)]
+        if len(simili) == 1:
+            found = simili[0]
+        else:
+            first = [c for c in allc if words and words[0] in norm(c.get("name") or "")][:5]
+            raise ValueError(f"cliente «{name}» non trovato in modo sicuro" +
+                             (": simili " + ", ".join(c["name"] for c in (simili or first)[:5]) if (simili or first) else ""))
     if not found:
         luogo = str(d.get("luogo") or "")
         data = {"name": name, "type": "person", "country": "Italia"}
@@ -1548,11 +1559,13 @@ def inbox_import(conf, d):
     cid = conf["company_id"]
     if not isinstance(d, dict) or not d.get("sezioni"):
         raise ValueError("file non valido")
-    typ = d.get("documento") or ("order" if re.search(r"contab|ordin", str(d.get("tipo") or ""), re.I) else "quote")
-    if typ not in ("quote", "order"):
-        raise ValueError("documento deve essere quote o order")
+    tipo = str(d.get("tipo") or "")
+    typ = d.get("documento") or ("work_report" if re.search(r"rapport", tipo, re.I) else
+                                 "order" if re.search(r"contab|ordin", tipo, re.I) else "quote")
+    if typ not in ("quote", "order", "work_report"):
+        raise ValueError("documento deve essere quote, order o work_report")
     vat_id = inbox_vat(conf, d)
-    entity, created = inbox_client(conf, d)
+    entity, created = inbox_client(conf, d, create=(typ != "work_report"))
     m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(d.get("data") or "").strip())
     day = f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}" if m else date.today().isoformat()
     items = inbox_items(d, vat_id)
@@ -1582,8 +1595,15 @@ def inbox_import(conf, d):
         data["items_list"] = [dict(i, qty=1) if not i["qty"] and not i["net_price"] else i for i in items]
         res = fic_send(conf, "POST", f"/c/{cid}/issued_documents", data)
     doc = (res or {}).get("data") or {}
-    return {"type": typ, "id": doc.get("id"), "number": f"{doc.get('number', '')}{doc.get('numeration') or ''}",
-            "cliente": entity.get("name"), "net": net, "client_created": created, "template": (tpl or {}).get("name")}
+    number = f"{doc.get('number', '')}{doc.get('numeration') or ''}"
+    out = {"type": typ, "id": doc.get("id"), "number": number,
+           "cliente": entity.get("name"), "net": net, "client_created": created, "template": (tpl or {}).get("name")}
+    if d.get("da_fatturare") and doc.get("id"):
+        aperte_add([{"cliente": entity.get("name"), "client_id": entity.get("id"), "lavoro": str(d.get("titolo") or "")[:400],
+                     "importo": net, "iva": str(d.get("iva") or "22"), "data": d.get("data") or "",
+                     "doc_id": doc["id"], "doc_type": typ, "doc_num": number}])
+        out["da_fatturare"] = True
+    return out
 
 
 def inbox_log_add(entry):
@@ -1637,8 +1657,8 @@ def inbox_tick(conf):
             elif r["type"] == "aperta":
                 notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
             else:
-                label = "Preventivo" if r["type"] == "quote" else "Ordine cliente"
-                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else ""), kind="casella")
+                label = {"quote": "Preventivo", "order": "Ordine cliente", "work_report": "Rapportino"}.get(r["type"], "Documento")
+                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else "") + (" · in Da fatturare" if r.get("da_fatturare") else ""), kind="casella")
             inbox_log_add({"when": when, "file": f["name"], "ok": True, **r})
             n += 1
         except Exception as e:

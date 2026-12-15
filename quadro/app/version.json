@@ -1,9 +1,9 @@
 {
- "version": 97,
- "notes": "Fatture elettroniche non inviate allo SdI: riquadro in Home e notifica (dopo 2 ore, poi ogni mattina)",
+ "version": 98,
+ "notes": "v98: rapportini dalla casella di Claude (anche in Da fatturare); cliente cercato senza crearne di nuovi",
  "sha256": {
-  "server.py": "ad1ac5d80f6cedab2d4790ddf231119861945ce509f05393a92e5100c02e9f1d",
-  "index.html": "932037d69092529e4a0228a347fc92e475800b8e2ad44028ef7c0e825f74a21c",
+  "server.py": "839cc3ec6c2ad4b9a0f616c834a88717f1ae2ff56f0cff69f53f3e84430e1951",
+  "index.html": "be9e9ec5108becd4499d2436770fe86a43d18be96142bcd72296cd1d6094bcd8",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
