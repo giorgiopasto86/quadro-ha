@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 99
+VERSION = 100
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1548,12 +1548,131 @@ def dico_firma_save(data):
         write_json(os.path.join(CONF_DIR, "dico_firma.json"), out)
 
 
+DOC_TYPES_ALL = ("invoice", "order", "quote", "work_report", "proforma", "credit_note", "delivery_note")
+ITEM_KEEP = ("id", "product_id", "code", "name", "description", "qty", "measure", "net_price", "discount", "apply_withholding_taxes", "not_taxable", "ei_raw")
+
+
+def fic_find_docs(conf, m, many=1):
+    """Documenti emessi: per id, oppure per cliente (nome anche parziale) + tipo + numero/anno. I più recenti prima."""
+    cid = conf["company_id"]
+    if m.get("id"):
+        d = (fic_get(conf, f"/c/{cid}/issued_documents/{int(m['id'])}", {"fieldset": "detailed"}) or {}).get("data")
+        return [d] if d else []
+    tipi = m.get("documento") or m.get("tipo") or DOC_TYPES_ALL
+    tipi = [tipi] if isinstance(tipi, str) else list(tipi)
+    if any(t not in DOC_TYPES_ALL for t in tipi):
+        raise ValueError("documento deve essere uno di " + ", ".join(DOC_TYPES_ALL))
+    q = []
+    if m.get("cliente"):
+        ent, _ = inbox_client(conf, {"cliente": m["cliente"]}, create=False)
+        q.append(f"entity.id = {int(ent['id'])}")
+    if m.get("numero") not in (None, ""):
+        q.append(f"number = {int(re.sub(r'[^0-9]', '', str(m['numero'])) or 0)}")
+    if m.get("anno"):
+        y = int(m["anno"])
+        q.append(f"date >= '{y}-01-01' and date <= '{y}-12-31'")
+    if not q:
+        raise ValueError("indica id, oppure cliente e/o numero del documento")
+    out = []
+    for t in tipi:
+        lst = (fic_get(conf, f"/c/{cid}/issued_documents", {"type": t, "q": " and ".join(q), "sort": "-date",
+                                                          "per_page": max(1, min(int(many), 50)), "fieldset": "detailed"}) or {}).get("data") or []
+        out += lst
+    out.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)), reverse=True)
+    return out[:max(1, int(many))]
+
+
+def doc_summary(d):
+    vat = lambda v: {k: v.get(k) for k in ("id", "value", "description", "ei_type") if v.get(k) not in (None, "")}
+    return {"id": d.get("id"), "tipo": d.get("type"), "numero": f"{d.get('number', '')}{d.get('numeration') or ''}", "data": d.get("date"),
+            "cliente": (d.get("entity") or {}).get("name"), "oggetto": d.get("visible_subject"), "note": d.get("notes"),
+            "imponibile": d.get("amount_net"), "iva": d.get("amount_vat"), "totale": d.get("amount_gross"),
+            "elettronica": d.get("e_invoice"), "stato_sdi": d.get("ei_status"),
+            "righe": [{"titolo": i.get("name"), "descrizione": i.get("description"), "qta": i.get("qty"), "prezzo": i.get("net_price"),
+                       "iva": vat(i.get("vat") or {})} for i in d.get("items_list") or []]}
+
+
+def inbox_modify(conf, m):
+    """Modifica un documento esistente: sostituzioni di testo nelle righe/oggetto/note, oppure righe nuove (sezioni)."""
+    cid = conf["company_id"]
+    docs = fic_find_docs(conf, m, 1)
+    if not docs:
+        raise ValueError("documento non trovato")
+    d = docs[0]
+    if d.get("type") in ("invoice", "credit_note") and d.get("e_invoice") and d.get("ei_status") not in (None, "", "not_sent", "missing"):
+        raise ValueError("documento già inviato allo SdI: non si può modificare")
+    items = [{k: i[k] for k in ITEM_KEEP if i.get(k) is not None} | {"vat": {"id": (i.get("vat") or {}).get("id")}} for i in d.get("items_list") or []]
+    data, changed = {}, 0
+    subject, notes = d.get("visible_subject") or "", d.get("notes") or ""
+    for r in m.get("sostituisci") or []:
+        da, a = str(r.get("da") or ""), str(r.get("a") if r.get("a") is not None else "")
+        if not da:
+            continue
+        for it in items:
+            for k in ("name", "description"):
+                if isinstance(it.get(k), str) and da in it[k]:
+                    it[k] = re.sub(r"\s{2,}", " ", it[k].replace(da, a)).strip()
+                    changed += 1
+        if da in subject:
+            subject = subject.replace(da, a); changed += 1
+        if da in notes:
+            notes = notes.replace(da, a); changed += 1
+    if m.get("sezioni"):
+        vats = [i["vat"]["id"] for i in items if i["vat"].get("id") is not None and (i.get("qty") or i.get("net_price"))]
+        vat_id = inbox_vat(conf, m) if str(m.get("iva") or "").strip() else (max(set(vats), key=vats.count) if vats else inbox_vat(conf, m))
+        items = inbox_items(m, vat_id)
+        changed += 1
+    if m.get("titolo") is not None:
+        subject = str(m["titolo"]); changed += 1
+    if m.get("note") is not None:
+        notes = "<br>".join(html_escape("- " + n if n else "") for n in (m["note"] if isinstance(m["note"], list) else [m["note"]])); changed += 1
+    if not changed:
+        raise ValueError("nessuna modifica: il testo da sostituire non c'è nel documento")
+    data["items_list"] = items
+    if subject != (d.get("visible_subject") or ""):
+        data["visible_subject"] = subject[:250]
+    if notes != (d.get("notes") or ""):
+        data["notes"] = notes
+    net = round(sum(float(i.get("qty") or 0) * float(i.get("net_price") or 0) for i in items), 2)
+    pl = d.get("payments_list") or []
+    if m.get("sezioni") and pl:
+        due = None
+        try:
+            due = ((fic_send(conf, "POST", f"/c/{cid}/issued_documents/totals",
+                             {"type": d["type"], "entity": {"id": (d.get("entity") or {}).get("id")}, "date": d.get("date"), "items_list": items}) or {}).get("data") or {}).get("amount_due")
+        except Exception:
+            pass
+        if len(pl) == 1 and due is not None:
+            p0 = {k: pl[0][k] for k in ("id", "due_date", "status", "payment_account", "paid_date") if pl[0].get(k) is not None}
+            data["payments_list"] = [p0 | {"amount": round(float(due), 2)}]
+    res = (fic_send(conf, "PUT", f"/c/{cid}/issued_documents/{int(d['id'])}", data) or {}).get("data") or {}
+    num = f"{res.get('number', d.get('number', ''))}{res.get('numeration') or d.get('numeration') or ''}"
+    return {"type": "modifica", "doc_type": d.get("type"), "id": d.get("id"), "number": num,
+            "cliente": (d.get("entity") or {}).get("name"), "net": net, "client_created": False, "n": changed}
+
+
 def inbox_import(conf, d):
     if isinstance(d, dict) and isinstance(d.get("ha"), dict):
         name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "risposta"))[:80] or "risposta"
         res = ha_request(d["ha"])
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps(res, ensure_ascii=False, indent=1, default=str).encode("utf-8"))
         return {"type": "ha", "id": None, "number": "", "cliente": "Home Assistant", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("leggi"), dict):
+        name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "documenti"))[:80] or "documenti"
+        docs = fic_find_docs(conf, d["leggi"], d["leggi"].get("quanti") or 3)
+        dbx_upload(conf, f"/risposte/{name}.json", json.dumps([doc_summary(x) for x in docs], ensure_ascii=False, indent=1, default=str).encode("utf-8"))
+        return {"type": "ha", "id": None, "number": "", "cliente": "lettura documenti", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("modifica"), dict):
+        r = inbox_modify(conf, d["modifica"])
+        if d.get("risposta"):
+            name = re.sub(r"[^\w.\- ]", "_", str(d["risposta"]))[:80] or "modifica"
+            try:
+                docs = fic_find_docs(conf, {"id": r["id"]})
+                dbx_upload(conf, f"/risposte/{name}.json", json.dumps({"esito": r, "documento": doc_summary(docs[0]) if docs else None},
+                                                                     ensure_ascii=False, indent=1, default=str).encode("utf-8"))
+            except Exception:
+                pass
+        return r
     if isinstance(d, dict) and isinstance(d.get("mail"), dict):
         m = d["mail"]
         body = str(m.get("body") or "")
@@ -1689,6 +1808,10 @@ def inbox_tick(conf):
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.", kind="casella")
             elif r["type"] == "memo":
                 notify("Quadro", "Promemoria aggiunto", r["cliente"], kind="casella")
+            elif r["type"] == "modifica":
+                label = {"quote": "Preventivo", "order": "Ordine cliente", "work_report": "Rapportino", "invoice": "Fattura",
+                         "proforma": "Proforma", "credit_note": "Nota di credito", "delivery_note": "DDT"}.get(r.get("doc_type"), "Documento")
+                notify("Quadro", f"{label} n. {r['number']} modificato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
             elif r["type"] == "aperta":
                 notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
             else:
