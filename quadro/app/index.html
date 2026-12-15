@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 106;
+const APP_VERSION = 107;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1628,7 +1628,8 @@ async function renderAcq(){
   showMsg("#acqMsg", "");
   const [from, to] = monthRange(S.month);
   const [pending, docs] = await Promise.all([
-    listAll(`${C()}/received_documents/pending`, {}).catch(e => { if (e.status === 401) throw e; return {error:e}; }),
+    listAll(`${C()}/received_documents/pending`, {type:"expense", fieldset:"detailed"}).catch(e => { if (e.status === 401) throw e; return listAll(`${C()}/received_documents/pending`, {}); })
+      .catch(e => { if (e.status === 401) throw e; return {error:e}; }),
     listAll(`${C()}/received_documents`, {type:"expense", fieldset:"detailed", q:`date >= '${from}' and date <= '${to}'`, sort:"date"}) ]);
   // da registrare
   if (pending.error) { $("#pendTable").innerHTML = `<div class="empty">Non riesco a leggere le fatture da registrare: ${esc(pending.error.message)}</div>`; $("#pendCount").textContent = ""; }
@@ -1637,7 +1638,7 @@ async function renderAcq(){
     $("#pendCount").textContent = pending.length ? `· ${pending.length}` : "";
     $("#pendTable").innerHTML = !pending.length ? `<div class="empty">Nessuna fattura in attesa: è tutto registrato.</div>` :
       `<table><thead><tr><th>Data</th><th>Fornitore</th><th class="hide-sm">Numero</th><th class="num">Totale</th><th class="hide-sm">Scadenze</th><th></th></tr></thead><tbody>` +
-      pending.map((p, i) => `<tr><td>${dIt(p.date)}</td><td><b>${esc(p.entity && p.entity.name)}</b></td><td class="hide-sm">${esc(p.invoice_number)}</td>
+      pending.map((p, i) => `<tr><td>${dIt(pendDate(p))}</td><td><b>${esc(pendName(p))}</b></td><td class="hide-sm">${esc(pendNum(p))}</td>
         <td class="num">${eur(p.amount_gross ?? (r2(p.amount_net) + r2(p.amount_vat)))}</td>
         <td class="hide-sm">${(p.payments_list || []).map(x => dIt(x.due_date)).join(", ") || "—"}</td>
         <td><button class="btn small primary reg" data-i="${i}">Registra</button></td></tr>`).join("") + `</tbody></table>`;
@@ -1657,28 +1658,82 @@ async function loadInfo(){
   try { const j = await api("GET", `${C()}/received_documents/info?type=expense`);
     const d = j.data || {}; S.categories = d.categories_list || d.categories || []; } catch (e) { S.categories = []; }
 }
+// fatture arrivate dallo SdI da registrare: Fatture in Cloud le dà con campi diversi da quelle registrate
+const pendName = p => (p.entity && p.entity.name) || p.supplier_name || ((p.extracted_data || {}).entity || {}).name || "Fornitore";
+const pendNum = p => p.invoice_number || (/Fattura\s+(\S+)/i.exec(p.subject || p.description || "") || [])[1] || "";
+const pendDate = p => p.emssion_date || p.emission_date || p.date || "";
+const pendGross = p => r2(p.amount_gross ?? (r2(p.amount_net) + r2(p.amount_vat) - r2(p.amount_withholding_tax) - r2(p.amount_other_withholding_tax)));
+const supKey = p => String(p.entity && p.entity.vat_number || pendName(p)).trim().toLowerCase();
+function eomPlus(iso0, months){ const d = new Date(iso0 + "T12:00:00"); return iso(endOfMonth(new Date(d.getFullYear(), d.getMonth() + months, 1))); }
 document.addEventListener("click", async e => {
   const b = e.target.closest(".reg"); if (!b) return;
-  const p = S.pending[+b.dataset.i]; await loadInfo();
+  const p = S.pending[+b.dataset.i];
+  await loadInfo();
+  if (!S.accounts.length) { try { await loadAccounts(); } catch (err) {} }
+  if (!S.suppliers) { try { S.suppliers = await listAll(`${C()}/entities/suppliers`, {fields:"id,name,vat_number"}); } catch (err) { S.suppliers = []; } }
+  const gross = pendGross(p), dt = pendDate(p) || todayIso();
+  const own = (p.payments_list || []).filter(x => x.due_date && x.amount);
+  const pref = (S.conf.supplier_pay || {})[supKey(p)] || (own.length > 1 ? "fattura" : own.length && own[0].due_date > todayIso() ? "fattura" : "subito");
+  const ownTxt = own.length ? own.map(x => `${dIt(x.due_date)} ${eur(x.amount)}`).join(" · ") : "la fattura non indica scadenze";
   const cats = (S.categories || []).map(c => `<option value="${esc(c)}">`).join("");
-  const ok = await confirmBox("Registrare questa fattura?", `<p><b>${esc(p.entity && p.entity.name)}</b>, n. ${esc(p.invoice_number)} del ${dIt(p.date)}:
-    <b>${eur(p.amount_gross ?? (r2(p.amount_net) + r2(p.amount_vat)))}</b></p>
-    <label class="f">Categoria (facoltativa)<input id="regCat" list="regCats" autocomplete="off"></label><datalist id="regCats">${cats}</datalist>`);
-  if (!ok) return;
-  const cat = ($("#regCat") || {}).value || "";
-  const gross = p.amount_gross ?? r2(r2(p.amount_net) + r2(p.amount_vat) - r2(p.amount_withholding_tax) - r2(p.amount_other_withholding_tax));
-  let pl = (p.payments_list || []).filter(x => x.due_date).map(x => ({ amount:r2(x.amount), due_date:x.due_date, status:"not_paid" }));
-  if (!pl.length) pl = [{ amount: r2(gross), due_date: p.date, status:"not_paid" }];
-  const ent = p.entity || {}; const entity = ent.id ? { id: ent.id } : { ...ent };
-  const data = { type:"expense", entity, date:p.date, invoice_number:p.invoice_number, description:p.description || "",
-    amount_net:r2(p.amount_net), amount_vat:r2(p.amount_vat), is_detailed:false, payments_list:pl };
-  if (p.amount_withholding_tax) data.amount_withholding_tax = r2(p.amount_withholding_tax);
-  if (p.amount_other_withholding_tax) data.amount_other_withholding_tax = r2(p.amount_other_withholding_tax);
-  if (cat) data.category = cat;
-  b.disabled = true; b.textContent = "…";
-  try { await api("POST", `${C()}/received_documents`, { pending_id: p.id, data }); toast("Fattura registrata."); S.docs = null; await renderAcq(); }
-  catch (err) { b.disabled = false; b.textContent = "Registra";
-    showMsg("#acqMsg", `Fatture in Cloud non ha accettato la registrazione: ${esc(err.message)}<br>Puoi registrarla da Fatture in Cloud (Acquisti → Da registrare) oppure attivare lì la <b>registrazione automatica</b> degli acquisti elettronici: da quel momento arrivano già registrate e le vedi qui sotto e nello scadenzario.`); }
+  const accOpts = S.accounts.map(a => `<option value="${a.id}" ${a.id === Number(S.conf.riba_account_id) ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  const radio = (v, t, sub) => `<label class="f" style="flex-direction:row;align-items:flex-start;gap:10px;color:var(--ink);margin:6px 0"><input type="radio" name="regPay" value="${v}" ${pref === v ? "checked" : ""} style="margin-top:3px"> <span><b>${t}</b><br><small class="muted">${sub}</small></span></label>`;
+  sheet("Registra fattura", `<p style="margin-top:0"><b>${esc(pendName(p))}</b>${pendNum(p) ? ` · n. ${esc(pendNum(p))}` : ""} del ${dIt(dt)}<br>
+      Totale <b>${eur(gross)}</b> <span class="muted">(imponibile ${eur(p.amount_net)}, IVA ${eur(p.amount_vat)})</span></p>
+    <div style="margin:8px 0 4px"><b>Pagamento</b></div>
+    ${radio("fattura", "Come in fattura", ownTxt)}
+    ${radio("subito", "Pagata subito", "segnata come pagata oggi")}
+    ${radio("rate", "Rate a fine mese", `<span id="regRateTxt"></span>`)}
+    ${radio("data", "Scadenza unica", "alla data che scegli")}
+    <div class="grid" style="margin-top:8px">
+      <label class="f" id="regAccL">Pagata dal conto <select id="regAcc">${accOpts}</select></label>
+      <label class="f" id="regNL">Numero rate <input id="regN" inputmode="numeric" value="4"></label>
+      <label class="f" id="regFirstL">Prima rata a fine mese <select id="regFirst">${[0,1,2,3].map(n => `<option value="${n}" ${n === 2 ? "selected" : ""}>${n ? `+${n} ${n === 1 ? "mese" : "mesi"}` : "stesso mese"}</option>`).join("")}</select></label>
+      <label class="f" id="regDueL">Scadenza <input type="date" id="regDue" value="${own.length ? own[own.length - 1].due_date : dt}"></label>
+      <label class="f wide">Categoria (facoltativa)<input id="regCat" list="regCats" autocomplete="off" value="${esc(p.category || "")}"></label><datalist id="regCats">${cats}</datalist>
+      <label class="f wide" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="regRemember" checked> Ricorda la scelta per ${esc(pendName(p))}</label>
+    </div>`, [
+    {label:"Annulla"},
+    {label:"Registra", cls:"primary", fn: async () => {
+      const mode = (document.querySelector('input[name="regPay"]:checked') || {}).value || "fattura";
+      let pl;
+      if (mode === "fattura") pl = own.length ? own.map(x => ({ amount:r2(x.amount), due_date:x.due_date, status:"not_paid" })) : [{ amount:gross, due_date:dt, status:"not_paid" }];
+      else if (mode === "subito") {
+        const acc = Number($("#regAcc").value); if (!acc) throw new ApiError("Scegli il conto da cui è stata pagata.");
+        pl = [{ amount:gross, due_date:todayIso(), status:"paid", paid_date:todayIso(), payment_account:{ id:acc } }];
+      } else if (mode === "rate") {
+        const n = Math.max(1, Math.min(24, parseInt($("#regN").value, 10) || 1)), f = Number($("#regFirst").value) || 0;
+        const each = Math.floor(gross / n * 100) / 100;
+        pl = [...Array(n)].map((_, k) => ({ amount: k === n - 1 ? r2(gross - each * (n - 1)) : each, due_date: eomPlus(dt, f + k), status:"not_paid" }));
+      } else {
+        if (!$("#regDue").value) throw new ApiError("Scegli la data di scadenza.");
+        pl = [{ amount:gross, due_date:$("#regDue").value, status:"not_paid" }];
+      }
+      const name = pendName(p), vat = p.entity && p.entity.vat_number;
+      const known = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat && x.vat_number === vat) || (x.name || "").trim().toLowerCase() === name.trim().toLowerCase());
+      const entity = known && known.id ? { id: known.id } : { ...(p.entity || {}), name };
+      const net = r2(p.amount_net), vatAmt = r2(p.amount_vat);
+      const data = { type:"expense", entity, date:dt, invoice_number:pendNum(p), description:p.description || p.subject || "",
+        amount_net:net, amount_vat:vatAmt, is_detailed:false, payments_list:pl };
+      if (p.amount_withholding_tax) data.amount_withholding_tax = r2(p.amount_withholding_tax);
+      else if (r2(net + vatAmt - gross) > 0.009) data.amount_withholding_tax = r2(net + vatAmt - gross);   // ritenuta d'acconto (es. commercialista)
+      if (p.amount_other_withholding_tax) data.amount_other_withholding_tax = r2(p.amount_other_withholding_tax);
+      const cat = ($("#regCat").value || "").trim(); if (cat) data.category = cat;
+      try { await api("POST", `${C()}/received_documents`, { pending_id: p.id, data }); }
+      catch (err) { throw new ApiError(`Fatture in Cloud non ha accettato la registrazione: ${err.message}`); }
+      if ($("#regRemember").checked) { const sp = { ...(S.conf.supplier_pay || {}) }; sp[supKey(p)] = mode === "rate" ? "rate" : mode; await saveConf({ supplier_pay: sp }).catch(() => {}); }
+      toast(`Fattura di ${name} registrata.`); S.docs = null; renderAcq();
+    }}]);
+  const sync = () => {
+    const mode = (document.querySelector('input[name="regPay"]:checked') || {}).value;
+    $("#regAccL").classList.toggle("hidden", mode !== "subito");
+    $("#regNL").classList.toggle("hidden", mode !== "rate"); $("#regFirstL").classList.toggle("hidden", mode !== "rate");
+    $("#regDueL").classList.toggle("hidden", mode !== "data");
+    const n = Math.max(1, parseInt($("#regN").value, 10) || 1), f = Number($("#regFirst").value) || 0;
+    $("#regRateTxt").textContent = `${n} rate da ${eur(gross / n)}: ${[...Array(Math.min(n, 4))].map((_, k) => dIt(eomPlus(dt, f + k))).join(", ")}${n > 4 ? "…" : ""}`;
+  };
+  document.querySelectorAll('input[name="regPay"]').forEach(r => r.onchange = sync);
+  $("#regN").oninput = sync; $("#regFirst").onchange = sync; sync();
 });
 
 // nuova fattura manuale
