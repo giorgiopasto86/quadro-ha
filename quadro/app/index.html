@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 107;
+const APP_VERSION = 108;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1664,6 +1664,35 @@ const pendNum = p => p.invoice_number || (/Fattura\s+(\S+)/i.exec(p.subject || p
 const pendDate = p => p.emssion_date || p.emission_date || p.date || "";
 const pendGross = p => r2(p.amount_gross ?? (r2(p.amount_net) + r2(p.amount_vat) - r2(p.amount_withholding_tax) - r2(p.amount_other_withholding_tax)));
 const supKey = p => String(p.entity && p.entity.vat_number || pendName(p)).trim().toLowerCase();
+// scadenze consigliate: come le ultime fatture registrate dello stesso fornitore (mesi dopo la data, fine mese o giorni)
+async function supplierHistory(p, known){
+  const name = pendName(p).trim().toLowerCase(), from = new Date(); from.setMonth(from.getMonth() - 14);
+  let docs = [];
+  try {
+    docs = await listAll(`${C()}/received_documents`, known && known.id
+      ? {type:"expense", fieldset:"detailed", q:`entity.id = ${known.id}`}
+      : {type:"expense", fieldset:"detailed", q:`date >= '${iso(from)}'`});
+  } catch (e) { if (e.status === 401) throw e; return null; }
+  docs = docs.filter(d => d.id !== p.id && ((known && known.id && d.entity && d.entity.id === known.id) || ((d.entity && d.entity.name) || "").trim().toLowerCase() === name)
+    && (d.payments_list || []).length).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const d = docs[0]; if (!d) return null;
+  const pl = d.payments_list.filter(x => x.due_date).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const tot = pl.reduce((a, x) => a + (x.amount || 0), 0) || 1;
+  const ym = s0 => { const [y, m] = s0.split("-").map(Number); return y * 12 + m; };
+  const isEom = s0 => eomPlus(s0, 0) === s0;
+  const days = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
+  const immediate = pl.length === 1 && days(d.date, pl[0].due_date) <= 3 && pl[0].status === "paid";
+  const steps = pl.map(x => ({ eom: isEom(x.due_date), m: ym(x.due_date) - ym(d.date), g: days(d.date, x.due_date), f: (x.amount || 0) / tot }));
+  return { immediate, steps, n: pl.length, ref: `n. ${d.invoice_number || ""} del ${dIt(d.date)}`, count: docs.length };
+}
+function historyPlan(h, dt, gross){
+  let left = gross;
+  return h.steps.map((st, k) => {
+    const amt = k === h.steps.length - 1 ? r2(left) : r2(gross * st.f); left = r2(left - amt);
+    const due = st.eom ? eomPlus(dt, st.m) : (() => { const x = new Date(dt + "T12:00:00"); x.setDate(x.getDate() + st.g); return iso(x); })();
+    return { amount: amt, due_date: due };
+  });
+}
 function eomPlus(iso0, months){ const d = new Date(iso0 + "T12:00:00"); return iso(endOfMonth(new Date(d.getFullYear(), d.getMonth() + months, 1))); }
 document.addEventListener("click", async e => {
   const b = e.target.closest(".reg"); if (!b) return;
@@ -1673,7 +1702,12 @@ document.addEventListener("click", async e => {
   if (!S.suppliers) { try { S.suppliers = await listAll(`${C()}/entities/suppliers`, {fields:"id,name,vat_number"}); } catch (err) { S.suppliers = []; } }
   const gross = pendGross(p), dt = pendDate(p) || todayIso();
   const own = (p.payments_list || []).filter(x => x.due_date && x.amount);
-  const pref = (S.conf.supplier_pay || {})[supKey(p)] || (own.length > 1 ? "fattura" : own.length && own[0].due_date > todayIso() ? "fattura" : "subito");
+  const vat0 = p.entity && p.entity.vat_number, nm0 = pendName(p).trim().toLowerCase();
+  const known0 = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat0 && x.vat_number === vat0) || (x.name || "").trim().toLowerCase() === nm0);
+  b.disabled = true; let hist = null; try { hist = await supplierHistory(p, known0); } finally { b.disabled = false; }
+  const histPl = hist && !hist.immediate ? historyPlan(hist, dt, gross) : null;
+  const sugg = hist ? (hist.immediate ? "subito" : "storico") : null;
+  const pref = (S.conf.supplier_pay || {})[supKey(p)] || sugg || (own.length > 1 ? "fattura" : own.length && own[0].due_date > todayIso() ? "fattura" : "subito");
   const ownTxt = own.length ? own.map(x => `${dIt(x.due_date)} ${eur(x.amount)}`).join(" · ") : "la fattura non indica scadenze";
   const cats = (S.categories || []).map(c => `<option value="${esc(c)}">`).join("");
   const accOpts = S.accounts.map(a => `<option value="${a.id}" ${a.id === Number(S.conf.riba_account_id) ? "selected" : ""}>${esc(a.name)}</option>`).join("");
@@ -1681,8 +1715,10 @@ document.addEventListener("click", async e => {
   sheet("Registra fattura", `<p style="margin-top:0"><b>${esc(pendName(p))}</b>${pendNum(p) ? ` · n. ${esc(pendNum(p))}` : ""} del ${dIt(dt)}<br>
       Totale <b>${eur(gross)}</b> <span class="muted">(imponibile ${eur(p.amount_net)}, IVA ${eur(p.amount_vat)})</span></p>
     <div style="margin:8px 0 4px"><b>Pagamento</b></div>
+    ${hist ? `<div class="msg info" style="margin:4px 0 8px">Ti consiglio <b>${hist.immediate ? "«Pagata subito»" : "«Come le ultime fatture»"}</b>: l'ultima di questo fornitore (${esc(hist.ref)}) ${hist.immediate ? "è stata pagata subito" : `era in ${hist.n} ${hist.n === 1 ? "scadenza" : "rate"}`}.</div>` : ""}
+    ${histPl ? radio("storico", "Come le ultime fatture" + (sugg === "storico" ? " (consigliata)" : ""), histPl.map(x => `${dIt(x.due_date)} ${eur(x.amount)}`).join(" · ")) : ""}
     ${radio("fattura", "Come in fattura", ownTxt)}
-    ${radio("subito", "Pagata subito", "segnata come pagata oggi")}
+    ${radio("subito", "Pagata subito" + (sugg === "subito" ? " (consigliata)" : ""), "segnata come pagata oggi")}
     ${radio("rate", "Rate a fine mese", `<span id="regRateTxt"></span>`)}
     ${radio("data", "Scadenza unica", "alla data che scegli")}
     <div class="grid" style="margin-top:8px">
@@ -1697,7 +1733,8 @@ document.addEventListener("click", async e => {
     {label:"Registra", cls:"primary", fn: async () => {
       const mode = (document.querySelector('input[name="regPay"]:checked') || {}).value || "fattura";
       let pl;
-      if (mode === "fattura") pl = own.length ? own.map(x => ({ amount:r2(x.amount), due_date:x.due_date, status:"not_paid" })) : [{ amount:gross, due_date:dt, status:"not_paid" }];
+      if (mode === "storico" && histPl) pl = histPl.map(x => ({ ...x, status:"not_paid" }));
+      else if (mode === "fattura") pl = own.length ? own.map(x => ({ amount:r2(x.amount), due_date:x.due_date, status:"not_paid" })) : [{ amount:gross, due_date:dt, status:"not_paid" }];
       else if (mode === "subito") {
         const acc = Number($("#regAcc").value); if (!acc) throw new ApiError("Scegli il conto da cui è stata pagata.");
         pl = [{ amount:gross, due_date:todayIso(), status:"paid", paid_date:todayIso(), payment_account:{ id:acc } }];
