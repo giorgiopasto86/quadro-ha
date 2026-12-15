@@ -1277,7 +1277,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 118;
+const APP_VERSION = 119;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1734,7 +1734,7 @@ const liQty = x => (x.storico || []).reduce((a, h) => a + (Number(h.qta) || 0), 
 const eur4 = n => n == null ? "" : (Number(n) < 10 ? Number(n).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:4}) + " €" : eur(n));
 async function renderList(force){
   const j = await (await fetch("api/listino", {cache:"no-store"})).json();
-  LI.items = (j.items || []).sort((a, b) => String(a.descrizione).localeCompare(String(b.descrizione)));
+  LI.items = (j.items || []).sort((a, b) => String(a.codice || "~").localeCompare(String(b.codice || "~"), "it", {numeric: true}) || String(a.descrizione).localeCompare(String(b.descrizione)));
   const st = j.state || {};
   $("#listInfo").innerHTML = st.running ? `<b>Aggiorno…</b> fattura ${st.done || 0} di ${st.tot || "?"}`
     : `${LI.items.length} articoli da ${j.fatture || 0} fatture${j.updated ? ` · aggiornato il ${dIt(j.updated.slice(0,10))}` : ""}${st.msg ? ` · ${esc(st.msg)}` : ""}`;
