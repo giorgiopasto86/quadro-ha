@@ -1277,7 +1277,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 115;
+const APP_VERSION = 116;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1824,12 +1824,15 @@ document.addEventListener("click", async e => {
   const own = (p.payments_list || []).filter(x => x.due_date && x.amount);
   const vat0 = p.entity && p.entity.vat_number, nm0 = pendName(p).trim().toLowerCase();
   const known0 = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat0 && x.vat_number === vat0) || (x.name || "").trim().toLowerCase() === nm0);
-  b.disabled = true; let hist = null, xmlMp = "";
+  b.disabled = true; let hist = null, xmlMp = "", xmlVat = "", xmlCf = "";
   try {
     const [h, f] = await Promise.all([supplierHistory(p, known0).catch(() => null),
       fetch(`api/recv-file?kind=pending&id=${p.id}`, {cache:"no-store"}).then(r => r.json()).catch(() => ({}))]);
     hist = h;
-    if (f && f.xml) { const m = /<(?:\w+:)?ModalitaPagamento>\s*(MP\d\d)\s*</.exec(f.xml); if (m) xmlMp = m[1]; }
+    if (f && f.xml) { const m = /<(?:\w+:)?ModalitaPagamento>\s*(MP\d\d)\s*</.exec(f.xml); if (m) xmlMp = m[1];
+      const ced = /<(?:\w+:)?CedentePrestatore>([\s\S]*?)<\/(?:\w+:)?CedentePrestatore>/.exec(f.xml);
+      const v = ced && /<(?:\w+:)?IdCodice>\s*([^<\s]+)\s*</.exec(ced[1]); if (v) xmlVat = v[1];
+      const cf = ced && /<(?:\w+:)?CodiceFiscale>\s*([^<\s]+)\s*</.exec(ced[1]); if (cf) xmlCf = cf[1]; }
   } finally { b.disabled = false; }
   const histPl = hist && !hist.immediate ? historyPlan(hist, dt, gross) : null;
   const sugg = hist ? (hist.immediate ? "subito" : "storico") : null;
@@ -1881,9 +1884,10 @@ document.addEventListener("click", async e => {
       }
       const acc = Number($("#regAcc").value) || 0;
       if (acc) pl = pl.map(x => ({ ...x, payment_account: { id: acc } }));
-      const name = pendName(p), vat = p.entity && p.entity.vat_number;
-      const known = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat && x.vat_number === vat) || (x.name || "").trim().toLowerCase() === name.trim().toLowerCase());
-      const entity = known && known.id ? { id: known.id } : { ...(p.entity || {}), name };
+      const name = pendName(p), vat = (p.entity && p.entity.vat_number) || xmlVat;
+      const norm = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const known = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat && x.vat_number === vat) || norm(x.name) === norm(name));
+      const entity = known && known.id ? { id: known.id } : { ...(p.entity || {}), name, ...(vat ? { vat_number: vat } : {}), ...(xmlCf ? { tax_code: xmlCf } : {}) };
       const net = r2(p.amount_net), vatAmt = r2(p.amount_vat);
       const data = { type:"expense", entity, date:dt, invoice_number:pendNum(p), description:p.description || p.subject || "",
         amount_net:net, amount_vat:vatAmt, is_detailed:false, payments_list:pl };

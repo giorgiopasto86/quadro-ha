@@ -1,9 +1,9 @@
 {
- "version": 115,
- "notes": "Notifica fattura ricevuta: niente doppione quando registri una fattura gi\u00e0 segnalata",
+ "version": 116,
+ "notes": "Registrazione fatture ricevute: fornitore collegato alla rubrica tramite partita IVA dell'XML",
  "sha256": {
-  "server.py": "0b46467aa115c9afc8de68b82f311cc1ad0cdccc67085122bc4725aef3c31b62",
-  "index.html": "3343fa6de554da46607659e75b1302f46d2fafbaf777118b6dc12f64ec0d40ed",
+  "server.py": "6444a8bb46e4b155ff4f277757592609e635181a10d5e186aaec5adbf8bbf886",
+  "index.html": "0617420d70b6aba6e8e9f98921038192d301c14d7bb705c2684f99c9031644bf",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"
