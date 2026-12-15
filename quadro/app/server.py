@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 103
+VERSION = 104
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -590,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send_json(200, {"ok": False, "error": str(e)})
             if not msgs:
-                msgs = [("Quadro", "Prova", "Le notifiche funzionano. Oggi non c'è niente in scadenza.")]
+                msgs = [("Quadro", "Prova", "Le notifiche funzionano. Oggi non c'è niente in scadenza. Toccala: si apre lo Scadenzario.", "tab:scad")]
             for m in msgs:
                 notify_m(m)
             return self.send_json(200, {"ok": True, "sent": len(msgs)})
@@ -1254,6 +1254,7 @@ self.addEventListener('push', e => e.waitUntil((async () => {
   for (const it of items.slice(-5)) await self.registration.showNotification(it.t || 'Quadro', {body: it.b || '', icon: 'icon.png', badge: 'icon.png', tag: 'q' + (it.at || Date.now()) + Math.random(), data: {u: it.u || ''}});
 })()));
 self.addEventListener('notificationclick', e => { e.notification.close(); const u = (e.notification.data || {}).u || ''; e.waitUntil((async () => {
+  if (u) try { const c = await caches.open('quadro-go'); await c.put('go', new Response(JSON.stringify({u, at: Date.now()}))); } catch (err) {}
   const all = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
   if (all.length) {
     const c = all[0];

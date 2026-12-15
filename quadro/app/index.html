@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 103;
+const APP_VERSION = 104;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2900,7 +2900,7 @@ async function start(){
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");
     await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {}); agLoad().catch(() => {}); aprLoad().catch(() => {});
-    goLinkFromHash();
+    S.ready = true; goLinkFromHash(); goLinkPending();
   } catch (e) { if (e.message !== "login") showMsg("#scadMsg", "Non riesco a contattare l'app."); }
 }
 // toccando una notifica Quadro si apre su quello di cui parla: link "mail:<uid>", "ag:<id>", "doc:<id>", "apr:<id>", "tab:<sezione>", "casella"
@@ -2928,10 +2928,25 @@ function goLinkFromHash(){
   goLink(decodeURIComponent(m[1]));
 }
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.go) goLink(e.data.go); });
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.go) { caches.open("quadro-go").then(c => c.delete("go")).catch(() => {}); goLink(e.data.go); } });
   navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
 }
 window.addEventListener("hashchange", goLinkFromHash);
+// l'iPhone spesso perde il messaggio della notifica: sw.js lo lascia anche in una cache, che leggo quando Quadro torna in primo piano
+let _goBusy = false;
+async function goLinkPending(){
+  if (_goBusy || !("caches" in window) || !S.ready) return;
+  _goBusy = true;
+  try {
+    const c = await caches.open("quadro-go"), r = await c.match("go");
+    if (!r) return;
+    const j = await r.json().catch(() => null); await c.delete("go");
+    if (j && j.u && Date.now() - (j.at || 0) < 120000) await goLink(j.u);
+  } catch (e) {} finally { _goBusy = false; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(goLinkPending, 300); });
+window.addEventListener("focus", () => setTimeout(goLinkPending, 300));
+window.addEventListener("pageshow", () => setTimeout(goLinkPending, 300));
 function showLogin(){ $("#login").classList.add("show"); setTimeout(() => $("#loginPw").focus(), 50); }
 $("#loginForm").onsubmit = async ev => {
   ev.preventDefault(); showMsg("#loginMsg", "");
