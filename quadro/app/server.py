@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 102
+VERSION = 103
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -592,7 +592,7 @@ class Handler(BaseHTTPRequestHandler):
             if not msgs:
                 msgs = [("Quadro", "Prova", "Le notifiche funzionano. Oggi non c'è niente in scadenza.")]
             for m in msgs:
-                notify(*m)
+                notify_m(m)
             return self.send_json(200, {"ok": True, "sent": len(msgs)})
         if path.startswith("/fic/"):
             return self.proxy("POST")
@@ -1088,7 +1088,7 @@ def kind_on(k, conf=None):
     return ((conf or load_conf()).get("notify_kinds") or {}).get(k, True) is not False
 
 
-def notify(title, subtitle, body, kind=None):
+def notify(title, subtitle, body, kind=None, link=None):
     if kind and not kind_on(kind):
         return
     sys.stderr.write(f"  [notifica] {title} | {subtitle} | {body}\n")
@@ -1101,7 +1101,7 @@ def notify(title, subtitle, body, kind=None):
         return
     if ONLINE:
         try:
-            push_send(title, subtitle, body)
+            push_send(title, subtitle, body, link)
         except Exception as e:
             log_err("notifiche push", e)
         return
@@ -1185,11 +1185,18 @@ def _vapid_jwt(aud):
     return f"{head}.{body}." + _b64u(r.to_bytes(32, "big") + s.to_bytes(32, "big")), d["pub"]
 
 
-def push_send(title, subtitle, body):
+def notify_m(m, kind=None):
+    """Messaggio (titolo, sottotitolo, testo[, link]): il link dice cosa aprire in Quadro toccando la notifica."""
+    notify(m[0], m[1], m[2], kind=kind, link=(m[3] if len(m) > 3 else None))
+
+
+def push_send(title, subtitle, body, link=None):
     """Mette la notifica in coda per ogni dispositivo iscritto e manda il tocco."""
     with PUSH_LOCK:
         d = push_data()
         item = {"t": title, "b": f"{subtitle}: {body}" if subtitle else body, "at": int(time.time())}
+        if link:
+            item["u"] = str(link)[:200]
         for s in d["subs"]:
             q = d["queue"].setdefault(s["endpoint"], [])
             q.append(item)
@@ -1244,12 +1251,18 @@ self.addEventListener('push', e => e.waitUntil((async () => {
     }
   } catch (err) {}
   if (!items.length) items = [{t: 'Quadro', b: 'Hai una notifica nuova: apri Quadro.'}];
-  for (const it of items.slice(-5)) await self.registration.showNotification(it.t || 'Quadro', {body: it.b || '', icon: 'icon.png', badge: 'icon.png', tag: 'q' + (it.at || Date.now()) + Math.random()});
+  for (const it of items.slice(-5)) await self.registration.showNotification(it.t || 'Quadro', {body: it.b || '', icon: 'icon.png', badge: 'icon.png', tag: 'q' + (it.at || Date.now()) + Math.random(), data: {u: it.u || ''}});
 })()));
-self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil((async () => {
+self.addEventListener('notificationclick', e => { e.notification.close(); const u = (e.notification.data || {}).u || ''; e.waitUntil((async () => {
   const all = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
-  if (all.length) return all[0].focus();
-  return self.clients.openWindow('./');
+  if (all.length) {
+    const c = all[0];
+    if (u) c.postMessage({go: u});
+    try { return await c.focus(); } catch (err) {}
+    if (u && c.navigate) try { return await c.navigate('./#go=' + encodeURIComponent(u)); } catch (err) {}
+    return;
+  }
+  return self.clients.openWindow('./' + (u ? '#go=' + encodeURIComponent(u) : ''));
 })()); });
 """
 
@@ -1823,22 +1836,22 @@ def inbox_tick(conf):
             if r["type"] == "ha":
                 pass      # richiesta di Claude a Home Assistant: nessuna notifica
             elif r["type"] == "mail":
-                notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}", kind="casella")
+                notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}", kind="casella", link="tab:mail")
             elif r["type"] == "offerta":
-                notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}", kind="casella")
+                notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}", kind="casella", link="tab:off")
             elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.", kind="casella")
             elif r["type"] == "memo":
-                notify("Quadro", "Promemoria aggiunto", r["cliente"], kind="casella")
+                notify("Quadro", "Promemoria aggiunto", r["cliente"], kind="casella", link="tab:memo")
             elif r["type"] == "modifica":
                 label = {"quote": "Preventivo", "order": "Ordine cliente", "work_report": "Rapportino", "invoice": "Fattura",
                          "proforma": "Proforma", "credit_note": "Nota di credito", "delivery_note": "DDT"}.get(r.get("doc_type"), "Documento")
-                notify("Quadro", f"{label} n. {r['number']} modificato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
+                notify("Quadro", f"{label} n. {r['number']} modificato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella", link=f"doc:{r['id']}")
             elif r["type"] == "aperta":
-                notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella")
+                notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella", link="tab:apr")
             else:
                 label = {"quote": "Preventivo", "order": "Ordine cliente", "work_report": "Rapportino"}.get(r["type"], "Documento")
-                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else "") + (" · in Da fatturare" if r.get("da_fatturare") else ""), kind="casella")
+                notify("Quadro", f"{label} n. {r['number']} creato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA" + (" · cliente nuovo in rubrica" if r["client_created"] else "") + (" · in Da fatturare" if r.get("da_fatturare") else ""), kind="casella", link=f"doc:{r['id']}" if r.get("id") else None)
             inbox_log_add({"when": when, "file": f["name"], "ok": True, **r})
             n += 1
         except Exception as e:
@@ -1847,7 +1860,7 @@ def inbox_tick(conf):
                 dbx_call(conf, "files/move_v2", {"from_path": f["path_lower"], "to_path": f"/errori/{f['name']}", "autorename": True})
             except Exception:
                 pass
-            notify("Quadro", "File da Claude non importato", f"{f['name']}: {err}", kind="casella")
+            notify("Quadro", "File da Claude non importato", f"{f['name']}: {err}", kind="casella", link="casella")
             inbox_log_add({"when": when, "file": f["name"], "ok": False, "error": err})
     return n
 
@@ -1897,7 +1910,7 @@ def daily_messages(conf):
     if p_late:
         parts.append(f"in arretrato {ns(len(p_late))} per {euro(sum(r[1] for r in p_late))}")
     if parts and kind_on("pagare", conf):
-        msgs.append(("Quadro · Da pagare", "Scadenze fornitori", cap("; ".join(parts)) + "."))
+        msgs.append(("Quadro · Da pagare", "Scadenze fornitori", cap("; ".join(parts)) + ".", "tab:scad"))
     i_late = [r for r in inc if r[0] < t and r[0] >= late_from]
     i_today = [r for r in inc if r[0] == t]
     parts = []
@@ -1908,7 +1921,7 @@ def daily_messages(conf):
         who = ", ".join(names[:3]) + (f" e altri {len(names) - 3}" if len(names) > 3 else "")
         parts.append(f"in ritardo {ns(len(i_late))} per {euro(sum(r[1] for r in i_late))} ({who})")
     if parts and kind_on("incassare", conf):
-        msgs.append(("Quadro · Da incassare", "Fatture clienti", cap("; ".join(parts)) + "."))
+        msgs.append(("Quadro · Da incassare", "Fatture clienti", cap("; ".join(parts)) + ".", "tab:scad"))
     if kind_on("aperte", conf):
         msgs += aperte_messages(today)
     return msgs
@@ -1928,7 +1941,7 @@ def aperte_messages(today):
     who = ", ".join(names[:3]) + (f" e altri {len(names) - 3}" if len(names) > 3 else "")
     n = len(op)
     return [("Quadro · Da fatturare", "Contabilità aperte",
-             f"{n} lavor{'o' if n == 1 else 'i'} per {euro(sum(x.get('importo') or 0 for x in op))} oltre IVA ({who}).")]
+             f"{n} lavor{'o' if n == 1 else 'i'} per {euro(sum(x.get('importo') or 0 for x in op))} oltre IVA ({who}).", "tab:apr")]
 
 
 SDI_BAD = ("error", "discarded", "rejected", "manual_rejected")
@@ -1946,7 +1959,7 @@ def sdi_messages(conf):
             if d.get("e_invoice") and d.get("ei_status") in SDI_BAD and d["id"] not in seen:
                 new.append(d["id"])
                 n = f"{d.get('number') or ''}{d.get('numeration') or ''}"
-                msgs.append(("Quadro · SdI", "Fattura scartata", f"La fattura n. {n} a {(d.get('entity') or {}).get('name', '')} è stata scartata dallo SdI. Aprila in Documenti per vedere il motivo."))
+                msgs.append(("Quadro · SdI", "Fattura scartata", f"La fattura n. {n} a {(d.get('entity') or {}).get('name', '')} è stata scartata dallo SdI. Aprila in Documenti per vedere il motivo.", f"doc:{d['id']}"))
     return msgs, new
 
 
@@ -1982,7 +1995,8 @@ def sdi_unsent_messages(conf):
         nums = ", ".join(f"n. {d.get('number') or ''}{d.get('numeration') or ''} ({(d.get('entity') or {}).get('name', '')})" for d in todo[:4])
         n = len(todo)
         msgs.append(("Quadro · SdI", "Da inviare allo SdI",
-                     f"{n} fattur{'a' if n == 1 else 'e'} non ancora inviat{'a' if n == 1 else 'e'}: {nums}{' e altre' if n > 4 else ''}. Aprile in Quadro e premi «Invia allo SdI»."))
+                     f"{n} fattur{'a' if n == 1 else 'e'} non ancora inviat{'a' if n == 1 else 'e'}: {nums}{' e altre' if n > 4 else ''}. Aprile in Quadro e premi «Invia allo SdI».",
+                     f"doc:{todo[0]['id']}" if n == 1 else "tab:doc"))
     conf_set(sdi_unsent_first=first, sdi_unsent_rem=rem)
     return msgs
 
@@ -2016,7 +2030,7 @@ def einv_messages(conf):
         seen.add(sig)
         num = d.get("invoice_number") or d.get("number") or ""
         body = f"{name}" + (f" · n. {num}" if num else "") + (f" · {euro(amt)}" if amt else "")
-        msgs.append(("Quadro · Fattura ricevuta", "Nuova fattura elettronica", body + ("" if k.startswith("r") else " · da registrare")))
+        msgs.append(("Quadro · Fattura ricevuta", "Nuova fattura elettronica", body + ("" if k.startswith("r") else " · da registrare"), "tab:acq"))
     allk = sorted(seen | set(found) | sigs)[-800:]
     return ([] if first else msgs[:8]), allk
 
@@ -2537,7 +2551,8 @@ def mail_new_messages(conf):
                         h = email.message_from_bytes(part[1], policy=email.policy.compat32)
                         fr = addr_list(h.get("From"))
                         who = (fr[0]["name"] or fr[0]["email"]) if fr else "?"
-                        out.append(("Quadro · Mail", who, hdr(h.get("Subject")) or "(senza oggetto)"))
+                        mu = re.search(rb"UID (\d+)", part[0] or b"")
+                        out.append(("Quadro · Mail", who, hdr(h.get("Subject")) or "(senza oggetto)", f"mail:{int(mu.group(1))}" if mu else "tab:mail"))
             return out, max(top, last), uidv
         finally:
             try:
@@ -2964,7 +2979,7 @@ def agenda_tick(conf):
             if start - timedelta(minutes=x["avviso"]) <= now <= start + timedelta(minutes=5):
                 where = f" · {x['place']}" if x.get("place") else ""
                 when = "domani" if start.date() != now.date() else "oggi"
-                notify("Quadro", "Appuntamento", f"{when} alle {x['time']}: {x['text']}{where}", kind="agenda")
+                notify("Quadro", "Appuntamento", f"{when} alle {x['time']}: {x['text']}{where}", kind="agenda", link=f"ag:{x.get('id') or ''}")
                 x["notified"] = key
                 changed = True
         if changed:
@@ -2973,7 +2988,8 @@ def agenda_tick(conf):
         todays = sorted((x for x in items if x.get("date") == today), key=lambda x: x.get("time") or "99")
         if todays:
             body = "; ".join((f"{x['time']} " if x.get("time") else "") + x["text"] for x in todays[:6])
-            notify("Quadro", f"Oggi {len(todays)} appuntament{'o' if len(todays) == 1 else 'i'}", body, kind="agenda")
+            notify("Quadro", f"Oggi {len(todays)} appuntament{'o' if len(todays) == 1 else 'i'}", body, kind="agenda",
+                   link=f"ag:{todays[0].get('id') or ''}" if len(todays) == 1 else "tab:ag")
         conf_set(last_agenda_day=today)
 
 
@@ -2996,7 +3012,7 @@ def notifier_loop():
                 try:
                     msgs, top, uidv = mail_new_messages(conf)
                     for m in msgs:
-                        notify(*m)
+                        notify_m(m)
                     if top != conf.get("mail_last_uid") or uidv != conf.get("mail_uidvalidity"):
                         conf_set(mail_last_uid=top, mail_uidvalidity=uidv)
                 except Exception as e:
@@ -3029,14 +3045,14 @@ def notifier_loop():
                 if conf.get("notify_on", True) and now.weekday() < 5 and now.strftime("%H:%M") >= hhmm and conf.get("last_daily") != now.date().isoformat():
                     msgs = daily_messages(conf)
                     for m in msgs:
-                        notify(*m)
+                        notify_m(m)
                     conf_set(last_daily=now.date().isoformat())
                 if kind_on("ricevute", conf) and time.time() - STATE.get("einv_t", 0) > 900:
                     STATE["einv_t"] = time.time()
                     try:
                         emsgs, ekeys = einv_messages(conf)
                         for m in emsgs:
-                            notify(*m)
+                            notify_m(m)
                         if ekeys is not None:
                             conf_set(einv_seen=ekeys)
                     except Exception as e:
@@ -3045,14 +3061,14 @@ def notifier_loop():
                     STATE["sdi_todo_t"] = time.time()
                     try:
                         for m in sdi_unsent_messages(conf):
-                            notify(*m)
+                            notify_m(m)
                     except Exception as e:
                         log_err("fatture da inviare", e)
                 if conf.get("notify_sdi", True) and time.time() - last_sdi > 1800:
                     last_sdi = time.time()
                     msgs, new = sdi_messages(conf)
                     for m in msgs[:5]:
-                        notify(*m)
+                        notify_m(m)
                     if new:
                         with CONF_LOCK:
                             old = load_conf().get("sdi_notified") or []
@@ -3183,7 +3199,7 @@ def update_watch():
             r = update_check(force=True)
             if r.get("available") and r.get("latest") != notified:
                 notified = r["latest"]
-                notify("Quadro", "Aggiornamento", "C'è una nuova versione di Quadro: aprila e vai in Impostazioni > Aggiorna.", kind="aggiornamenti")
+                notify("Quadro", "Aggiornamento", "C'è una nuova versione di Quadro: aprila e vai in Impostazioni > Aggiorna.", kind="aggiornamenti", link="tab:set")
         except Exception:
             pass
         time.sleep(6 * 3600)

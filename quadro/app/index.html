@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 102;
+const APP_VERSION = 103;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2900,8 +2900,38 @@ async function start(){
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");
     await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {}); agLoad().catch(() => {}); aprLoad().catch(() => {});
+    goLinkFromHash();
   } catch (e) { if (e.message !== "login") showMsg("#scadMsg", "Non riesco a contattare l'app."); }
 }
+// toccando una notifica Quadro si apre su quello di cui parla: link "mail:<uid>", "ag:<id>", "doc:<id>", "apr:<id>", "tab:<sezione>", "casella"
+async function goLink(u){
+  if (!u) return;
+  const i = u.indexOf(":"), k = i < 0 ? u : u.slice(0, i), v = i < 0 ? "" : u.slice(i + 1);
+  try {
+    $("#sheet").classList.remove("show");
+    if (k === "mail") { S.mail.folder = "INBOX"; setTab("mail"); if (v && mailReady()) await openMail(Number(v)); }
+    else if (k === "ag") {
+      await agLoad().catch(() => {});
+      const x = v ? (A.items || []).find(a => a.id === v) : null;
+      if (x) { A.sel = x.date; A.month = x.date.slice(0, 7); }
+      setTab("ag"); if (x) agEdit(x);
+    }
+    else if (k === "doc") { setTab("doc"); if (v) await openDoc(Number(v)); }
+    else if (k === "apr") { setTab("apr"); if (v) { if (!P.items) await aprLoad(); const x = P.items.find(a => a.id === v); if (x) aprOpen(x); } }
+    else if (k === "tab" && document.getElementById("tab-" + v)) setTab(v);
+    else if (k === "casella") { setTab("set"); setTimeout(() => { const c = $("#inboxCard"); if (c) { const dt = c.closest("details"); if (dt) dt.open = true; c.scrollIntoView({behavior:"smooth"}); } }, 400); }
+  } catch (e) { toast(e.message || String(e), true); }
+}
+function goLinkFromHash(){
+  const m = /[#&]go=([^&]+)/.exec(location.hash || ""); if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  goLink(decodeURIComponent(m[1]));
+}
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.go) goLink(e.data.go); });
+  navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+}
+window.addEventListener("hashchange", goLinkFromHash);
 function showLogin(){ $("#login").classList.add("show"); setTimeout(() => $("#loginPw").focus(), 50); }
 $("#loginForm").onsubmit = async ev => {
   ev.preventDefault(); showMsg("#loginMsg", "");
