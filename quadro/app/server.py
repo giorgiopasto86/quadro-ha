@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 114
+VERSION = 115
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -2301,7 +2301,11 @@ def einv_messages(conf):
     cid = conf["company_id"]
     found = {}
     try:
-        for d in fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50}).get("data") or []:
+        try:
+            plist = fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50, "fieldset": "detailed", "type": "expense"}).get("data") or []
+        except Exception:
+            plist = fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50}).get("data") or []
+        for d in plist:
             found[f"p{d.get('id')}"] = d
     except Exception as e:
         log_err("fatture ricevute (da registrare)", e)
@@ -2314,13 +2318,16 @@ def einv_messages(conf):
     for k, d in found.items():
         ent = d.get("entity") or {}
         name = ent.get("name") if isinstance(ent, dict) else ""
-        name = name or d.get("entity_name") or d.get("sender_name") or "un fornitore"
+        name = name or d.get("supplier_name") or d.get("entity_name") or d.get("sender_name") or "un fornitore"
         amt = d.get("amount_gross") or d.get("amount_net")
         sig = f"s{name.lower()}|{amt}"
-        sigs.add(sig)
-        if k in seen or sig in seen:
+        # stessa fattura vista prima "da registrare" e poi registrata (anche da Quadro): stesso importo e stessa data della fattura
+        day = str(d.get("emssion_date") or d.get("emission_date") or "") if k.startswith("p") else str(d.get("date") or "")
+        sig2 = f"a{round(float(amt or 0), 2)}|{day[:10]}"
+        sigs.update((sig, sig2))
+        if k in seen or sig in seen or (day and sig2 in seen):
             continue
-        seen.add(sig)
+        seen.update((sig, sig2))
         num = d.get("invoice_number") or d.get("number") or ""
         body = f"{name}" + (f" · n. {num}" if num else "") + (f" · {euro(amt)}" if amt else "")
         msgs.append(("Quadro · Fattura ricevuta", "Nuova fattura elettronica", body + ("" if k.startswith("r") else " · da registrare"), "tab:acq"))
