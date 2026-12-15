@@ -1277,7 +1277,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 113;
+const APP_VERSION = 114;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1730,6 +1730,7 @@ document.addEventListener("click", async e => {
 });
 // ---------- LISTINO MATERIALI (dalle fatture elettroniche I.F.EL.) ----------
 const LI = { items: null, q: "", poll: null };
+const liQty = x => (x.storico || []).reduce((a, h) => a + (Number(h.qta) || 0), 0);
 const eur4 = n => n == null ? "" : (Number(n) < 10 ? Number(n).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:4}) + " €" : eur(n));
 async function renderList(force){
   const j = await (await fetch("api/listino", {cache:"no-store"})).json();
@@ -1749,7 +1750,7 @@ function drawList(){
   const shown = rows.slice(0, 300);
   $("#listTable").innerHTML = `<table><thead><tr><th class="hide-sm">Codice</th><th>Descrizione</th><th class="num">Ultimo acquisto</th><th class="num">+30%</th><th class="num">+50%</th></tr></thead><tbody>` +
     shown.map(x => `<tr data-li="${esc(x.codice + "|" + x.descrizione)}" style="cursor:pointer"><td class="hide-sm">${esc(x.codice)}</td>
-      <td>${esc(x.descrizione)}<div class="muted" style="font-size:12px"><span class="show-sm">${esc(x.codice)} · </span>${x.um ? esc(x.um) + " · " : ""}${dIt(x.data)}${x.acquisti > 1 ? ` · ${x.acquisti} acquisti` : ""}</div></td>
+      <td>${esc(x.descrizione)}<div class="muted" style="font-size:12px"><span class="show-sm">${esc(x.codice)} · </span>${x.um ? esc(x.um) + " · " : ""}${dIt(x.data)} · comprati ${fmtQty(Math.round(liQty(x) * 100) / 100)}${x.um ? " " + esc(x.um.toLowerCase()) : ""}${x.acquisti > 1 ? ` in ${x.acquisti} volte` : ""}</div></td>
       <td class="num"><b>${eur4(x.netto)}</b></td><td class="num">${eur4(x.netto * 1.3)}</td><td class="num">${eur4(x.netto * 1.5)}</td></tr>`).join("") +
     `</tbody></table>${rows.length > shown.length ? `<div class="empty">Altri ${rows.length - shown.length} articoli: scrivi nella ricerca per restringere.</div>` : !rows.length ? `<div class="empty">Nessun articolo trovato.</div>` : ""}`;
 }
@@ -1771,7 +1772,8 @@ $("#listTable").addEventListener("click", e => {
       <span>Ultimo acquisto</span><span><b>${eur4(x.netto)}</b>${x.um ? " / " + esc(x.um) : ""} il ${dIt(x.data)}${x.sconti ? ` <span class="muted">(listino ${eur4(x.listino)} ${esc(x.sconti)})</span>` : ""}</span>
       <span>Ricarico 30%</span><span><b>${eur4(x.netto * 1.3)}</b></span>
       <span>Ricarico 50%</span><span><b>${eur4(x.netto * 1.5)}</b></span>
-      ${x.acquisti > 1 ? `<span>Prezzi pagati</span><span>da ${eur4(x.min)} a ${eur4(x.max)}</span>` : ""}
+      <span>Comprati</span><span><b>${fmtQty(Math.round(liQty(x) * 100) / 100)}</b>${x.um ? " " + esc(x.um.toLowerCase()) : ""} in ${x.acquisti || 1} ${x.acquisti > 1 ? "acquisti" : "acquisto"} · spesi ${eur((x.storico || []).reduce((a, h) => a + (h.qta || 0) * (h.netto || 0), 0))}</span>
+      ${x.acquisti > 1 ? `<span>Prezzi pagati</span><span>da ${eur4(x.min)} a ${eur4(x.max)} · medio ${eur4((x.storico || []).reduce((a, h) => a + (h.qta || 0) * (h.netto || 0), 0) / (liQty(x) || 1))}</span>` : ""}
     </div>
     <table><thead><tr><th>Data</th><th class="hide-sm">Fattura</th><th class="num">Q.tà</th><th class="num hide-sm">Listino</th><th class="num">Netto</th></tr></thead><tbody>${hist}</tbody></table>`, [{label:"Chiudi"}]);
 });
