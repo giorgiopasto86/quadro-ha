@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 109
+VERSION = 110
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -397,6 +397,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "has_password": bool(password()) and not ADDON, "on_mac": self.is_loopback()})
         if path.startswith("/pub/pdf/"):
             return self.pub_pdf(path)
+        if path.startswith("/pub/recv/"):
+            return self.pub_recv(path)
         if path == "/sw.js":
             body = SW_JS.encode()
             self.send_response(200)
@@ -420,6 +422,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"key": d["pub"], "devices": [{"ua": x.get("ua", ""), "at": x.get("at", ""), "endpoint": x["endpoint"]} for x in d["subs"]]})
         if not self.authed():
             return self.send_json(401, {"error": "login", "login": True})
+        if path == "/api/recvlink":
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            kind = "pending" if q.get("kind") == "pending" else "doc"
+            did, exp = int(q["id"]), int(time.time()) + 900
+            sig = hmac.new(secret_key(), f"recv|{kind}|{did}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+            return self.send_json(200, {"url": f"/pub/recv/{kind}/{did}/{exp}/{sig}/fattura.pdf"})
+        if path == "/api/recv-file":
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            try:
+                return self.send_json(200, recv_file(load_conf(), q.get("kind") or "pending", int(q.get("id") or 0)))
+            except Exception as e:
+                return self.send_json(200, {"error": str(e)[:300]})
         if path == "/api/pdflink":
             q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
             from urllib.parse import quote
@@ -710,6 +724,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/pdf")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(nm + '.pdf')}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def pub_recv(self, path):
+        """PDF della fattura del fornitore (il PDF allegato all'XML dello SdI) con link firmato di 15 minuti."""
+        try:
+            _, _, _, kind, did, exp, sig, _n = path.split("/", 7)
+            good = hmac.new(secret_key(), f"recv|{kind}|{int(did)}|{int(exp)}".encode(), hashlib.sha256).hexdigest()[:32]
+            if not hmac.compare_digest(sig, good) or int(exp) < time.time():
+                return self.send_json(403, {"error": "link scaduto"})
+            f = recv_file(load_conf(), kind, int(did))
+            raw = None
+            if f.get("type") == "pdf":
+                raw = base64.b64decode(f["b64"])
+            elif f.get("type") == "xml":
+                for m in re.finditer(r"<(?:\w+:)?Attachment>\s*([A-Za-z0-9+/=\s]+?)\s*</(?:\w+:)?Attachment>", f["xml"]):
+                    b = base64.b64decode(re.sub(r"\s", "", m.group(1)))
+                    if b[:4] == b"%PDF":
+                        raw = b
+                        break
+            if raw is None:
+                return self.send_json(404, {"error": "la fattura non ha un PDF allegato"})
+        except Exception as e:
+            log_err("pdf fornitore", e)
+            return self.send_json(404, {"error": "fattura non trovata"})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Content-Disposition", "inline; filename=fattura.pdf")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(raw)
@@ -1651,6 +1695,38 @@ def recv_summary(d, pending=False):
             out["grezzo"] = {k: v for k, v in d.items() if k not in ("attachment_url",) and not isinstance(v, (list, dict))}
             out["grezzo_estratti"] = ex
     return out
+
+
+def recv_file(conf, kind, doc_id):
+    """File della fattura del fornitore (XML dello SdI, anche firmato .p7m, oppure PDF) per vederla in Quadro."""
+    cid = conf["company_id"]
+    if not doc_id:
+        raise ValueError("documento mancante")
+    p = f"/c/{cid}/received_documents/pending/{doc_id}" if kind == "pending" else f"/c/{cid}/received_documents/{doc_id}"
+    d = (fic_get(conf, p, {"fieldset": "detailed"}) or {}).get("data") or {}
+    url = d.get("attachment_url")
+    if not url:
+        raise ValueError("Fatture in Cloud non ha il file di questa fattura")
+    with urllib.request.urlopen(urllib.request.Request(url), timeout=60, context=SSL_CTX) as r:
+        raw = r.read(8_000_000)
+        mime = (r.headers.get("Content-Type") or "").split(";")[0]
+    name = d.get("filename") or ""
+    if raw[:4] == b"%PDF":
+        return {"type": "pdf", "name": name or "fattura.pdf", "b64": base64.b64encode(raw).decode()}
+    txt = None
+    if raw.lstrip()[:1] == b"<":
+        txt = raw
+    else:                      # .p7m (firmato): l'XML è dentro così com'è
+        a = raw.find(b"<?xml")
+        if a < 0:
+            hits = [i for i in (raw.find(b"<p:FatturaElettronica"), raw.find(b"<FatturaElettronica"), raw.find(b"<ns")) if i >= 0]
+            a = min(hits) if hits else -1
+        m = list(re.finditer(rb"</[\w:]*FatturaElettronica>", raw))
+        if a >= 0 and m:
+            txt = raw[a:m[-1].end()]
+    if txt is not None:
+        return {"type": "xml", "name": name, "xml": txt.decode("utf-8", "replace")}
+    return {"type": "file", "name": name or "fattura", "mime": mime, "b64": base64.b64encode(raw).decode()}
 
 
 def recv_read(conf, m):

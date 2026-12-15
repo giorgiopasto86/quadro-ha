@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 109;
+const APP_VERSION = 110;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1640,7 +1640,7 @@ async function renderAcq(){
       pending.map((p, i) => `<tr><td>${dIt(pendDate(p))}</td><td><b>${esc(pendName(p))}</b></td><td class="hide-sm">${esc(pendNum(p))}</td>
         <td class="num">${eur(p.amount_gross ?? (r2(p.amount_net) + r2(p.amount_vat)))}</td>
         <td class="hide-sm">${(p.payments_list || []).map(x => dIt(x.due_date)).join(", ") || "—"}</td>
-        <td><button class="btn small primary reg" data-i="${i}">Registra</button></td></tr>`).join("") + `</tbody></table>`;
+        <td style="white-space:nowrap"><button class="btn small vedi" data-kind="pending" data-id="${p.id}">Vedi</button> <button class="btn small primary reg" data-i="${i}">Registra</button></td></tr>`).join("") + `</tbody></table>`;
   }
   // registrate
   $("#acqCount").textContent = docs.length ? `· ${docs.length} · ${eur(docs.reduce((s, d) => s + r2(d.amount_gross), 0))}` : "";
@@ -1650,7 +1650,7 @@ async function renderAcq(){
       const st = !pl.length ? `<span class="tag">—</span>` : paid === pl.length ? `<span class="tag ok">pagata</span>`
         : `<span class="tag warn">${paid ? `${paid}/${pl.length} pagate · ` : ""}prossima ${dIt(d.next_due_date || (pl.find(p => !["paid","reversed"].includes(p.status)) || {}).due_date)}</span>`;
       return `<tr><td>${dIt(d.date)}</td><td><b>${esc(d.entity && d.entity.name)}</b>${d.description ? `<div class="muted" style="font-size:12.5px">${esc(d.description.slice(0,70))}</div>` : ""}</td>
-        <td class="hide-sm">${esc(d.invoice_number)}</td><td class="hide-sm">${esc(d.category)}</td><td class="num">${eur(d.amount_gross)}</td><td>${st}</td></tr>`; }).join("") + `</tbody></table>`;
+        <td class="hide-sm">${esc(d.invoice_number)}</td><td class="hide-sm">${esc(d.category)}</td><td class="num">${eur(d.amount_gross)}</td><td>${st} <button class="btn small vedi" data-kind="doc" data-id="${d.id}">Vedi</button></td></tr>`; }).join("") + `</tbody></table>`;
 }
 // fatture da registrare con i dettagli (fornitore, numero, data della fattura): l'elenco semplice di FiC non li dà
 async function pendingList(){
@@ -1669,6 +1669,54 @@ async function loadInfo(){
   try { const j = await api("GET", `${C()}/received_documents/info?type=expense`);
     const d = j.data || {}; S.categories = d.categories_list || d.categories || []; } catch (e) { S.categories = []; }
 }
+// ---------- vedere la fattura del fornitore (XML dello SdI reso leggibile, o il PDF) ----------
+const MP = { MP01:"contanti", MP02:"assegno", MP05:"bonifico", MP08:"carta", MP12:"RiBa", MP19:"SEPA RID", MP21:"SEPA RID B2B", MP23:"PagoPA" };
+async function showSupplierInvoice(kind, id){
+  const j = await (await fetch(`api/recv-file?kind=${kind}&id=${id}`, {cache:"no-store"})).json();
+  if (j.error) throw new ApiError(j.error);
+  const openPdf = async () => {
+    const w = window.open("about:blank", "_blank");
+    const l = await (await fetch(`api/recvlink?kind=${kind}&id=${id}`)).json();
+    if (w) w.location.href = l.url; else window.open(l.url, "_blank");
+  };
+  if (j.type === "pdf") return openPdf();
+  if (j.type !== "xml") throw new ApiError("Il file di questa fattura non è leggibile da Quadro.");
+  const x = new DOMParser().parseFromString(j.xml, "application/xml");
+  const all = (el, n) => [...(el || x).getElementsByTagNameNS("*", n)];
+  const t = (el, n) => { const e = all(el, n)[0]; return e ? e.textContent.trim() : ""; };
+  const ced = all(x, "CedentePrestatore")[0];
+  const nome = t(ced, "Denominazione") || [t(ced, "Nome"), t(ced, "Cognome")].join(" ").trim() || "Fornitore";
+  const piva = t(all(ced, "IdFiscaleIVA")[0], "IdCodice");
+  const ind = [t(all(ced, "Sede")[0], "Indirizzo"), t(all(ced, "Sede")[0], "CAP"), t(all(ced, "Sede")[0], "Comune")].filter(Boolean).join(" ");
+  const gen = all(x, "DatiGeneraliDocumento")[0];
+  const num = t(gen, "Numero"), dt = t(gen, "Data"), tot = t(gen, "ImportoTotaleDocumento");
+  const causale = all(gen, "Causale").map(e => e.textContent.trim()).join(" ");
+  const rit = t(all(x, "DatiRitenuta")[0], "ImportoRitenuta");
+  const n2 = v => v === "" ? "" : eur(Number(v));
+  const righe = all(x, "DettaglioLinee").map(l => `<tr><td>${esc(t(l, "Descrizione"))}</td><td class="num">${esc(t(l, "Quantita") ? fmtQty(Number(t(l, "Quantita"))) : "")}</td>
+    <td class="num">${n2(t(l, "PrezzoUnitario"))}</td><td class="num">${n2(t(l, "PrezzoTotale"))}</td><td class="num hide-sm">${esc(t(l, "AliquotaIVA") ? Number(t(l, "AliquotaIVA")) + "%" : "")}</td></tr>`).join("");
+  const riep = all(x, "DatiRiepilogo").map(r => `${Number(t(r, "AliquotaIVA"))}%${t(r, "Natura") ? " " + esc(t(r, "Natura")) : ""}: imponibile ${n2(t(r, "ImponibileImporto"))}, IVA ${n2(t(r, "Imposta"))}`).join("<br>");
+  const pag = all(x, "DettaglioPagamento").map(p => `${dIt(t(p, "DataScadenzaPagamento")) || "—"} · <b>${n2(t(p, "ImportoPagamento"))}</b> · ${esc(MP[t(p, "ModalitaPagamento")] || t(p, "ModalitaPagamento"))}${t(p, "IBAN") ? ` · IBAN ${esc(t(p, "IBAN"))}` : ""}`).join("<br>");
+  const allegati = all(x, "Allegati").map(a => t(a, "NomeAttachment")).filter(Boolean);
+  const btns = [];
+  if (allegati.length) btns.push({label:"Apri il PDF del fornitore", cls:"primary", fn: async () => { await openPdf(); return true; }});
+  btns.push({label:"Chiudi"});
+  sheet(nome, `<div class="kv">
+      ${piva ? `<span>P. IVA</span><span>${esc(piva)}</span>` : ""}${ind ? `<span>Sede</span><span>${esc(ind)}</span>` : ""}
+      <span>Fattura</span><span><b>n. ${esc(num)}</b> del ${dIt(dt)}</span>
+      ${tot ? `<span>Totale</span><span><b>${n2(tot)}</b>${rit ? ` <span class="muted">(ritenuta ${n2(rit)})</span>` : ""}</span>` : ""}
+      ${riep ? `<span>IVA</span><span>${riep}</span>` : ""}
+      ${pag ? `<span>Scadenze</span><span>${pag}</span>` : ""}
+      ${causale ? `<span>Causale</span><span>${esc(causale)}</span>` : ""}
+      ${allegati.length ? `<span>Allegati</span><span>${esc(allegati.join(", "))}</span>` : ""}
+    </div>
+    ${righe ? `<table><thead><tr><th>Descrizione</th><th class="num">Q.tà</th><th class="num">Prezzo</th><th class="num">Totale</th><th class="num hide-sm">IVA</th></tr></thead><tbody>${righe}</tbody></table>` : ""}`, btns);
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest(".vedi"); if (!b || !b.dataset.kind) return;
+  b.disabled = true;
+  try { await showSupplierInvoice(b.dataset.kind, b.dataset.id); } catch (err) { toast(err.message, true); } finally { b.disabled = false; }
+});
 // fatture arrivate dallo SdI da registrare: Fatture in Cloud le dà con campi diversi da quelle registrate
 const pendName = p => (p.entity && p.entity.name) || p.supplier_name || ((p.extracted_data || {}).entity || {}).name || "Fornitore";
 const pendNum = p => p.invoice_number || (/Fattura\s+(\S+)/i.exec(p.subject || p.description || "") || [])[1] || "";
