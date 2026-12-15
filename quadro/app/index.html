@@ -1277,7 +1277,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 119;
+const APP_VERSION = 120;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1730,6 +1730,14 @@ document.addEventListener("click", async e => {
 });
 // ---------- LISTINO MATERIALI (dalle fatture elettroniche I.F.EL.) ----------
 const LI = { items: null, q: "", poll: null };
+// ricerca del prodotto: il codice I.F.EL. comincia con la sigla del marchio (AVE, BTI, VIW…), che aiuta a trovare quello giusto
+const LI_BRAND = { AVE:"AVE", BTI:"BTicino", VIW:"Vimar", GEW:"Gewiss", ABB:"ABB", SCH:"Schneider", HAG:"Hager", LEG:"Legrand", ITP:"", IC:"", KKK:"", FIN:"Finder", PHI:"Philips", LED:"Ledvance", OSR:"Osram", URM:"Urmet", CAM:"Came", CEM:"", PEN:"Palazzoli", TEK:"", BOC:"", SIE:"Siemens", MEL:"", ELE:"" };
+function liLink(x, img){
+  const m = /^([A-Z]{2,4})\s+(.+)$/.exec(String(x.codice || "").trim());
+  const brand = m ? (LI_BRAND[m[1]] ?? "") : "", code = m ? m[2] : String(x.codice || "");
+  const q = [brand, code || "", code ? "" : x.descrizione].filter(Boolean).join(" ").trim() || x.descrizione;
+  return img ? `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}` : `https://www.google.com/search?q=${encodeURIComponent(q + " " + (x.descrizione || "").split(/\s+/).slice(0, 3).join(" "))}`;
+}
 const liQty = x => (x.storico || []).reduce((a, h) => a + (Number(h.qta) || 0), 0);
 const eur4 = n => n == null ? "" : (Number(n) < 10 ? Number(n).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:4}) + " €" : eur(n));
 async function renderList(force){
@@ -1775,7 +1783,10 @@ $("#listTable").addEventListener("click", e => {
       <span>Comprati</span><span><b>${fmtQty(Math.round(liQty(x) * 100) / 100)}</b>${x.um ? " " + esc(x.um.toLowerCase()) : ""} in ${x.acquisti || 1} ${x.acquisti > 1 ? "acquisti" : "acquisto"} · spesi ${eur((x.storico || []).reduce((a, h) => a + (h.qta || 0) * (h.netto || 0), 0))}</span>
       ${x.acquisti > 1 ? `<span>Prezzi pagati</span><span>da ${eur4(x.min)} a ${eur4(x.max)} · medio ${eur4((x.storico || []).reduce((a, h) => a + (h.qta || 0) * (h.netto || 0), 0) / (liQty(x) || 1))}</span>` : ""}
     </div>
-    <table><thead><tr><th>Data</th><th class="hide-sm">Fattura</th><th class="num">Q.tà</th><th class="num hide-sm">Listino</th><th class="num">Netto</th></tr></thead><tbody>${hist}</tbody></table>`, [{label:"Chiudi"}]);
+    <table><thead><tr><th>Data</th><th class="hide-sm">Fattura</th><th class="num">Q.tà</th><th class="num hide-sm">Listino</th><th class="num">Netto</th></tr></thead><tbody>${hist}</tbody></table>`, [
+    {label:"Foto del prodotto", cls:"primary", fn: () => { window.open(liLink(x, true), "_blank", "noopener"); return true; }},
+    {label:"Scheda e prezzi online", fn: () => { window.open(liLink(x, false), "_blank", "noopener"); return true; }},
+    {label:"Chiudi"}]);
 });
 // fatture arrivate dallo SdI da registrare: Fatture in Cloud le dà con campi diversi da quelle registrate
 const pendName = p => (p.entity && p.entity.name) || p.supplier_name || ((p.extracted_data || {}).entity || {}).name || "Fornitore";
