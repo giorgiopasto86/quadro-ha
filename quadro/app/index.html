@@ -1197,7 +1197,7 @@ body:not(.in-ha) .haonly{display:none!important}
           <label class="nk"><input type="checkbox" class="nKind" data-k="ricevute"> <span><b>Fatture ricevute</b><small>quando arriva una fattura elettronica di un fornitore (controllo ogni 15 minuti)</small></span></label>
           <label class="nk"><input type="checkbox" class="nKind" data-k="sdi_invio"> <span><b>Fatture da inviare allo SdI</b><small>se una fattura elettronica emessa non è ancora stata inviata: dopo 2 ore e poi ogni mattina</small></span></label>
           <label class="nk"><input type="checkbox" id="nSdi"> <span><b>Scarti dello SdI</b><small>se una fattura elettronica viene scartata</small></span></label>
-          <label class="nk"><input type="checkbox" id="nMail"> <span><b>Mail nuove</b><small>nella casella PGE</small></span></label>
+          <label class="nk"><input type="checkbox" id="nMailOn"> <span><b>Mail nuove</b><small>nella casella PGE</small></span></label>
           <label class="nk"><input type="checkbox" class="nKind" data-k="casella"> <span><b>Lavori fatti da Claude</b><small>preventivi, mail, Da fatturare messi dalla casella</small></span></label>
           <label class="nk"><input type="checkbox" class="nKind" data-k="aggiornamenti"> <span><b>Aggiornamenti di Quadro</b></span></label>
         </div>
@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 104;
+const APP_VERSION = 105;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1852,7 +1852,7 @@ function renderNotif(){
   }
   $("#notifCard").classList.toggle("hidden", !show); if (!show) return;
   $("#nOn").checked = c.notify_on !== false; $("#nSdi").checked = c.notify_sdi !== false; $("#nTime").value = c.notify_time || "08:30";
-  $("#nMail").checked = c.mail_notify !== false; $("#nLateFrom").value = c.notify_late_from || "";
+  $("#nMailOn").checked = c.mail_notify !== false; $("#nLateFrom").value = c.notify_late_from || "";
   document.querySelectorAll(".nKind").forEach(x => { x.checked = (c.notify_kinds || {})[x.dataset.k] !== false; });
   if (S.addon) fetch("api/notify-devices", {cache: "no-store"}).then(r => r.json()).then(j => {
     const nice = k => k.replace(/^mobile_app_/, "").replace(/_/g, " ").replace(/\b\w/g, m => m.toUpperCase());
@@ -1864,7 +1864,7 @@ $("#nSaveNotif").onclick = async () => {
   const sel = [...document.querySelectorAll(".nDev:checked")].map(x => x.value);
   const kinds = {}; document.querySelectorAll(".nKind").forEach(x => { kinds[x.dataset.k] = x.checked; });
   await saveConf(Object.assign({ notify_on: $("#nOn").checked, notify_sdi: $("#nSdi").checked, notify_time: $("#nTime").value || "08:30",
-    mail_notify: $("#nMail").checked, notify_kinds: kinds, notify_late_from: $("#nLateFrom").value || "" }, S.addon ? { notify_targets: sel } : {}));
+    mail_notify: $("#nMailOn").checked, notify_kinds: kinds, notify_late_from: $("#nLateFrom").value || "" }, S.addon ? { notify_targets: sel } : {}));
   toast("Notifiche salvate.");
 };
 $("#nTest").onclick = async () => {

@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 104
+VERSION = 105
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1628,6 +1628,45 @@ def doc_summary(d):
                        "iva": vat(i.get("vat") or {})} for i in d.get("items_list") or []]}
 
 
+def recv_summary(d, pending=False):
+    ent = d.get("entity") or {}
+    return {"id": d.get("id"), "stato": "da registrare (arrivata dallo SdI)" if pending else "registrata",
+            "fornitore": (ent.get("name") if isinstance(ent, dict) else None) or d.get("entity_name") or d.get("sender_name"),
+            "piva": (ent.get("vat_number") if isinstance(ent, dict) else None) or d.get("entity_vat_number") or d.get("sender_vat_number"),
+            "numero": d.get("invoice_number") or d.get("number"), "data": d.get("date"), "arrivata": d.get("created_at") or d.get("date_received"),
+            "imponibile": d.get("amount_net"), "iva": d.get("amount_vat"), "totale": d.get("amount_gross"),
+            "descrizione": d.get("description"), "categoria": d.get("category"), "elettronica": d.get("e_invoice"),
+            "scadenze": [{"data": p.get("due_date"), "importo": p.get("amount"), "stato": p.get("status")} for p in d.get("payments_list") or []],
+            "righe": [{"titolo": i.get("name"), "descrizione": i.get("description"), "qta": i.get("qty"), "prezzo": i.get("net_price"),
+                       "iva": (i.get("vat") or {}).get("value")} for i in d.get("items_list") or []]}
+
+
+def recv_read(conf, m):
+    """Fatture ricevute dai fornitori: quelle arrivate dallo SdI ancora da registrare e le ultime registrate."""
+    cid = conf["company_id"]
+    n = max(5, min(int(m.get("quanti") or 20), 100))
+    forn = str(m.get("fornitore") or "").strip().lower()
+    out = []
+    try:
+        for d in fic_get(conf, f"/c/{cid}/received_documents/pending", {"per_page": 50}).get("data") or []:
+            out.append(recv_summary(d, True))
+    except Exception as e:
+        out.append({"errore": f"fatture da registrare non lette: {e}"})
+    if not m.get("solo_da_registrare"):
+        p = {"type": "expense", "fieldset": "detailed", "sort": "-date", "per_page": n}
+        if m.get("dal"):
+            p["q"] = f"date >= '{m['dal']}'"
+        try:
+            lst = fic_get(conf, f"/c/{cid}/received_documents", p).get("data") or []
+        except Exception:
+            p.pop("sort", None)
+            lst = fic_get(conf, f"/c/{cid}/received_documents", p).get("data") or []
+        out += [recv_summary(d) for d in lst]
+    if forn:
+        out = [x for x in out if "errore" in x or forn in str(x.get("fornitore") or "").lower()]
+    return out
+
+
 def inbox_modify(conf, m):
     """Modifica un documento esistente: sostituzioni di testo nelle righe/oggetto/note, oppure righe nuove (sezioni)."""
     cid = conf["company_id"]
@@ -1698,6 +1737,10 @@ def inbox_import(conf, d):
         docs = fic_find_docs(conf, d["leggi"], d["leggi"].get("quanti") or 3)
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps([doc_summary(x) for x in docs], ensure_ascii=False, indent=1, default=str).encode("utf-8"))
         return {"type": "ha", "id": None, "number": "", "cliente": "lettura documenti", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("ricevute"), dict):
+        name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "ricevute"))[:80] or "ricevute"
+        dbx_upload(conf, f"/risposte/{name}.json", json.dumps(recv_read(conf, d["ricevute"]), ensure_ascii=False, indent=1, default=str).encode("utf-8"))
+        return {"type": "ha", "id": None, "number": "", "cliente": "lettura fatture ricevute", "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("modifica"), dict):
         r = inbox_modify(conf, d["modifica"])
         if d.get("risposta"):
