@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 100;
+const APP_VERSION = 101;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2163,8 +2163,10 @@ async function lastVatFor(clientId){
   clientId = Number(clientId); if (!clientId) return null;
   const hit = S.lastVat[clientId]; if (hit && Date.now() - hit.at < 300000) return hit.r;
   const types = ["invoice", "order", "quote", "work_report", "proforma", "credit_note"];
-  const lists = await Promise.all(types.map(t => api("GET", `${C()}/issued_documents?${new URLSearchParams({type:t, q:`entity.id = ${clientId}`, sort:"-date", per_page:3, fieldset:"detailed"})}`)
-    .then(j => j.data || []).catch(e => { if (e.status === 401) throw e; return []; })));
+  const get = p => api("GET", `${C()}/issued_documents?${new URLSearchParams(p)}`).then(j => j.data || []);
+  const lists = await Promise.all(types.map(t => get({type:t, q:`entity.id = ${clientId}`, sort:"-date", per_page:5, fieldset:"detailed"})
+    .catch(e => { if (e.status === 401) throw e; return get({type:t, q:`entity.id = ${clientId}`, per_page:100, fieldset:"detailed"}); })
+    .catch(e => { if (e.status === 401) throw e; return []; })));
   const docs = lists.flat().filter(d => (!d.entity || !d.entity.id || Number(d.entity.id) === clientId) && (d.items_list || []).some(i => i.vat && i.vat.id !== undefined && (i.qty || i.net_price)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.id || 0) - (a.id || 0));
   let r = null;

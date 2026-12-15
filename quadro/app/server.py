@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 100
+VERSION = 101
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1448,14 +1448,37 @@ def inbox_vat(conf, d):
     return pick["id"]
 
 
+def fic_docs_list(conf, typ, q, n=5, ent_id=None):
+    """Elenco documenti emessi, più recenti prima. FiC vuole per_page tra 5 e 100: se una richiesta dà 422 riprova più semplice."""
+    cid = conf["company_id"]
+    tries = [{"type": typ, "q": q, "sort": "-date", "per_page": max(5, min(int(n), 100)), "fieldset": "detailed"},
+             {"type": typ, "q": q, "per_page": 100, "fieldset": "detailed"}]
+    if ent_id and "entity.id" in q:
+        q2 = " and ".join(x for x in q.split(" and ") if "entity.id" not in x)
+        tries.append(dict({"type": typ, "sort": "-date", "per_page": 100, "fieldset": "detailed"}, **({"q": q2} if q2 else {})))
+    last = None
+    for p in tries:
+        try:
+            lst = (fic_get(conf, f"/c/{cid}/issued_documents", p) or {}).get("data") or []
+        except Exception as e:
+            last = e
+            if "422" not in str(e) and "400" not in str(e):
+                raise
+            continue
+        if ent_id:
+            lst = [d for d in lst if not (d.get("entity") or {}).get("id") or int(d["entity"]["id"]) == int(ent_id)]
+        lst.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)), reverse=True)
+        return lst[:max(1, int(n))]
+    raise last or RuntimeError("Fatture in Cloud: elenco documenti non disponibile")
+
+
 def fic_last_vat(conf, client_id):
     """IVA dell'ultimo documento emesso a quel cliente (fattura, ordine, preventivo, rapportino…), o None."""
     cid = conf["company_id"]
     docs = []
     for t in ("invoice", "order", "quote", "work_report", "proforma", "credit_note"):
         try:
-            lst = (fic_get(conf, f"/c/{cid}/issued_documents", {"type": t, "q": f"entity.id = {int(client_id)}", "sort": "-date",
-                                                                 "per_page": 3, "fieldset": "detailed"}) or {}).get("data") or []
+            lst = fic_docs_list(conf, t, f"entity.id = {int(client_id)}", 5, ent_id=client_id)
         except Exception:
             continue
         for d in lst:
@@ -1562,10 +1585,11 @@ def fic_find_docs(conf, m, many=1):
     tipi = [tipi] if isinstance(tipi, str) else list(tipi)
     if any(t not in DOC_TYPES_ALL for t in tipi):
         raise ValueError("documento deve essere uno di " + ", ".join(DOC_TYPES_ALL))
-    q = []
+    q, ent_id = [], None
     if m.get("cliente"):
         ent, _ = inbox_client(conf, {"cliente": m["cliente"]}, create=False)
-        q.append(f"entity.id = {int(ent['id'])}")
+        ent_id = int(ent["id"])
+        q.append(f"entity.id = {ent_id}")
     if m.get("numero") not in (None, ""):
         q.append(f"number = {int(re.sub(r'[^0-9]', '', str(m['numero'])) or 0)}")
     if m.get("anno"):
@@ -1575,9 +1599,7 @@ def fic_find_docs(conf, m, many=1):
         raise ValueError("indica id, oppure cliente e/o numero del documento")
     out = []
     for t in tipi:
-        lst = (fic_get(conf, f"/c/{cid}/issued_documents", {"type": t, "q": " and ".join(q), "sort": "-date",
-                                                          "per_page": max(1, min(int(many), 50)), "fieldset": "detailed"}) or {}).get("data") or []
-        out += lst
+        out += fic_docs_list(conf, t, " and ".join(q), many, ent_id=ent_id)
     out.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)), reverse=True)
     return out[:max(1, int(many))]
 
