@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 98;
+const APP_VERSION = 99;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2151,12 +2151,49 @@ function itemRow(it, withVat){
   div.innerHTML = `<input class="inl iName" list="prodList" placeholder="Titolo (es. Quadro elettrico)" value="${esc(it.name || "")}" autocomplete="off">
     <input class="inl iQty" inputmode="decimal" placeholder="Q.tà" value="${it.qty != null ? fmtQty(it.qty) : "1"}">
     <input class="inl iPrice" inputmode="decimal" placeholder="Prezzo €" value="${it.net_price ? fmtNum(it.net_price) : ""}">
-    ${withVat ? `<select class="inl ivasel iVat">${vopts}</select>` : `<input type="hidden" class="iVat" value="${vatId}">`}
+    ${withVat ? `<select class="inl ivasel iVat"${it._auto ? ' data-auto="1"' : ""}>${vopts}</select>` : `<input type="hidden" class="iVat" value="${vatId}">`}
     <button class="btn small iDel" type="button" title="Togli riga">✕</button>
     <textarea class="inl iDesc" rows="1" placeholder="Descrizione (facoltativa): dettagli che compaiono sotto il titolo">${esc(it.description || "")}</textarea>`;
   return div;
 }
 const fmtQty = n => String(Number(n) || 0).replace(".", ",");
+// IVA dell'ultimo documento fatto a quel cliente (fattura, ordine, preventivo, rapportino…): i documenti nuovi partono da quella
+S.lastVat = {};
+async function lastVatFor(clientId){
+  clientId = Number(clientId); if (!clientId) return null;
+  const hit = S.lastVat[clientId]; if (hit && Date.now() - hit.at < 300000) return hit.r;
+  const types = ["invoice", "order", "quote", "work_report", "proforma", "credit_note"];
+  const lists = await Promise.all(types.map(t => api("GET", `${C()}/issued_documents?${new URLSearchParams({type:t, q:`entity.id = ${clientId}`, sort:"-date", per_page:3, fieldset:"detailed"})}`)
+    .then(j => j.data || []).catch(e => { if (e.status === 401) throw e; return []; })));
+  const docs = lists.flat().filter(d => (!d.entity || !d.entity.id || Number(d.entity.id) === clientId) && (d.items_list || []).some(i => i.vat && i.vat.id !== undefined && (i.qty || i.net_price)))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.id || 0) - (a.id || 0));
+  let r = null;
+  if (docs.length) {
+    const d = docs[0], cnt = {};
+    for (const i of d.items_list) if (i.vat && i.vat.id !== undefined && (i.qty || i.net_price)) {
+      cnt[i.vat.id] = (cnt[i.vat.id] || 0) + Math.abs((i.qty || 1) * (i.net_price || 0)) + 0.001;
+      if (!vatOf(i.vat.id) && i.vat.value !== undefined) (S.ref.vats = S.ref.vats || []).push({ ...i.vat });
+    }
+    const id = Number(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]);
+    r = { id, doc: `${(DT(d.type) || {}).one || "documento"} n. ${d.number}${d.numeration || ""} del ${dIt(d.date)}` };
+  }
+  S.lastVat[clientId] = { at: Date.now(), r };
+  return r;
+}
+function vatName(id){ const c = vatChoices().find(x => x.id === id); if (c) return c.label; const v = vatOf(id); return v ? vatLabel(v) : "IVA"; }
+async function edApplyLastVat(clientId){
+  if (S.editDoc || !clientId || DT($("#edType").value).supplier) return;
+  let r = null; try { r = await lastVatFor(clientId); } catch (e) { return; }
+  if (!r || Number(edCliLoaded) !== Number(clientId)) return;
+  S.edVat = r.id;
+  let n = 0;
+  $("#edItems").querySelectorAll("select.iVat").forEach(sel => {
+    if (sel.dataset.auto !== "1" || Number(sel.value) === r.id) return;
+    sel.innerHTML = vatOptions(r.id); sel.value = String(r.id); n++;
+  });
+  if (n) { calcEd(); toast(`IVA ${vatName(r.id)}, come l'ultimo documento del cliente (${r.doc}).`); }
+}
+document.addEventListener("change", e => { if (e.target.matches && e.target.matches("select.iVat")) delete e.target.dataset.auto; });
 function itemsHead(withVat){ return `<div class="it head"><span>Titolo e descrizione</span><span>Q.tà</span><span>Prezzo netto</span>${withVat ? "<span>IVA</span>" : ""}<span></span></div>`; }
 function readItems(box){
   return [...box.querySelectorAll(".it:not(.head)")].map(r => ({
@@ -2391,7 +2428,7 @@ async function transformDoc(d, aprIds){
 // ---------- editor nuovo documento ----------
 $("#docNew").onclick = () => openEditor({ type: S.docType }, null, null).catch(e => showMsg("#docMsg", esc(e.message)));
 $("#edCancel").onclick = () => { $("#docEditor").style.display = "none"; S.editDoc = null; S.edPdf = null; };
-$("#edAddItem").onclick = () => { $("#edItems").appendChild(itemRow(null, true)); };
+$("#edAddItem").onclick = () => { $("#edItems").appendChild(itemRow(S.editDoc ? null : { vat: { id: S.edVat ?? S.ref.defVat }, _auto: true }, true)); };
 $("#edType").onchange = () => edTypeChanged();
 async function edTypeChanged(){
   const t = DT($("#edType").value);
@@ -2402,7 +2439,7 @@ async function edTypeChanged(){
   else $("#entList").innerHTML = $("#cliList").innerHTML;
 }
 async function openEditor(pre, title, editDoc){
-  S.editDoc = editDoc || null; S.edPdf = null; S.edTpl = null; S.aprPending = (pre && pre._apr) || null;
+  S.editDoc = editDoc || null; S.edPdf = null; S.edTpl = null; S.edVat = null; S.aprPending = (pre && pre._apr) || null;
   await loadRef();
   pre = pre || {};
   $("#edType").innerHTML = DOC_TYPES.map(x => `<option value="${x.t}">${x.one}</option>`).join("");
@@ -2425,11 +2462,12 @@ async function openEditor(pre, title, editDoc){
   edCliFill(pre.entity || {}); edCliLoaded = pre.entity && pre.entity.id ? pre.entity.id : null;
   edSdiShow(); if (pre.entity && pre.entity.id) edSdiLoad(pre.entity.id);
   const box = $("#edItems"); box.innerHTML = itemsHead(true);
-  const its = (pre.items_list && pre.items_list.length) ? pre.items_list : [null];
+  const its = (pre.items_list && pre.items_list.length) ? pre.items_list : [S.editDoc ? null : { vat: { id: S.ref.defVat }, _auto: true }];
   for (const it of its) box.appendChild(itemRow(it, true));
   showMsg("#edMsg", S.ref.vats && S.ref.vats.length ? "" : "Non riesco a leggere le aliquote IVA da Fatture in Cloud" + (S.ref.vatErr ? ": " + esc(S.ref.vatErr) : "") + ". Controlla che il token abbia il permesso <b>Impostazioni</b> in lettura.");
   await edTypeChanged();
   $("#docEditor").style.display = ""; calcEd(); $("#docEditor").scrollIntoView({behavior:"smooth"});
+  if (!S.editDoc && pre.entity && pre.entity.id) edApplyLastVat(pre.entity.id);
 }
 function localTotals(items){
   let net = 0, vat = 0;
@@ -2571,7 +2609,7 @@ function edEntityPicked(force){
   const id = c && c.id ? c.id : null;
   if (!force && id === edCliLoaded) return;
   edCliLoaded = id;
-  if (id) { edCliClear(); edSdiLoad(id); }
+  if (id) { edCliClear(); edSdiLoad(id); edApplyLastVat(id); }
 }
 $("#edEntity").addEventListener("change", () => edEntityPicked(false));
 $("#edEntity").addEventListener("input", () => edEntityPicked(false));
@@ -2655,7 +2693,12 @@ async function importQuote(){
       parsed = d;
       box.innerHTML = `<div class="msg ok" style="margin-top:10px"><b>${esc(d.tipo || "Preventivo")} – ${esc(d.cliente)}</b>${d.luogo ? " · " + esc(d.luogo) : ""}<br>
         ${d.sezioni.length} ambienti, ${its.filter(i => i.qty).length} voci · imponibile <b>${eur(tot)}</b><br>
-        <span class="muted">${known ? "Cliente già in rubrica." : "Cliente non in rubrica: te lo faccio creare dopo."}</span></div>`;
+        <span class="muted">${known ? "Cliente già in rubrica." : "Cliente non in rubrica: te lo faccio creare dopo."}</span><span class="muted" id="iqVatHint"></span></div>`;
+      if (known && !$("#iqVat").dataset.touched) lastVatFor(known.id).then(r => {
+        const sel = $("#iqVat"); if (!r || !sel || sel.dataset.touched) return;
+        sel.innerHTML = vatOptions(r.id); sel.value = String(r.id);
+        const h = $("#iqVatHint"); if (h) h.textContent = ` IVA ${vatName(r.id)} come l'ultimo documento (${r.doc}).`;
+      }).catch(() => {});
     } catch (e) { parsed = null; box.innerHTML = `<div class="msg err" style="margin-top:10px">${esc(e.message)}</div>`; }
   };
   sheet("Importa da file", `<p class="muted" style="margin-top:0">Scegli il file del preventivo o della contabilità che ti ha preparato Claude (finisce in <b>.json</b>), oppure incolla qui il suo testo. Prima di salvare lo rivedi nell'editor.</p>
@@ -2682,6 +2725,7 @@ async function importQuote(){
     }}]);
   $("#iqFile").onchange = async e => { const f = e.target.files[0]; if (f) { $("#iqText").value = await f.text(); preview(); } };
   $("#iqText").oninput = preview;
+  $("#iqVat").addEventListener("change", e => { e.target.dataset.touched = "1"; });
 }
 
 // ---------- nuovo cliente ----------
@@ -2784,10 +2828,11 @@ $("#rSave").onclick = async () => {
   try {
     btn.textContent = "Preparo…";
     const entity = await fullEntity("clients", cli.id);
+    let vatId = S.ref.defVat; try { const lv = await lastVatFor(cli.id); if (lv) vatId = lv.id; } catch (e) {}
     const items = [];
-    if (hours > 0) items.push({ name:"Manodopera", qty:hours, net_price:r2(rate || 0), vat:{ id:S.ref.defVat } });
-    for (const m of mats) items.push({ name:m.name, qty:m.qty, net_price:r2(m.net_price || 0), vat:{ id:m.vat.id || S.ref.defVat }, ...(m.description ? {description:m.description} : {}) });
-    if (!items.length) items.push({ name:"Intervento", qty:1, net_price:0, vat:{ id:S.ref.defVat } });
+    if (hours > 0) items.push({ name:"Manodopera", qty:hours, net_price:r2(rate || 0), vat:{ id:vatId } });
+    for (const m of mats) items.push({ name:m.name, qty:m.qty, net_price:r2(m.net_price || 0), vat:{ id:(m.vat.id && m.vat.id !== S.ref.defVat) ? m.vat.id : vatId }, ...(m.description ? {description:m.description} : {}) });
+    if (!items.length) items.push({ name:"Intervento", qty:1, net_price:0, vat:{ id:vatId } });
     const place = $("#rPlace").value.trim();
     const data = { type:"work_report", entity, date, visible_subject: place ? `Intervento ${place}` : "Intervento",
       notes: htmlText([$("#rDesc").value.trim(), place ? "Luogo: " + place : ""].filter(Boolean).join("\n\n")), items_list: items };

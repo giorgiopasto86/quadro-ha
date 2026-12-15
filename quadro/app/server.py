@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 98
+VERSION = 99
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1448,6 +1448,33 @@ def inbox_vat(conf, d):
     return pick["id"]
 
 
+def fic_last_vat(conf, client_id):
+    """IVA dell'ultimo documento emesso a quel cliente (fattura, ordine, preventivo, rapportino…), o None."""
+    cid = conf["company_id"]
+    docs = []
+    for t in ("invoice", "order", "quote", "work_report", "proforma", "credit_note"):
+        try:
+            lst = (fic_get(conf, f"/c/{cid}/issued_documents", {"type": t, "q": f"entity.id = {int(client_id)}", "sort": "-date",
+                                                                 "per_page": 3, "fieldset": "detailed"}) or {}).get("data") or []
+        except Exception:
+            continue
+        for d in lst:
+            ent = d.get("entity") or {}
+            if ent.get("id") and int(ent["id"]) != int(client_id):
+                continue
+            if any((i.get("vat") or {}).get("id") is not None and (i.get("qty") or i.get("net_price")) for i in d.get("items_list") or []):
+                docs.append(d)
+    if not docs:
+        return None
+    docs.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)), reverse=True)
+    cnt = {}
+    for i in docs[0].get("items_list") or []:
+        v = (i.get("vat") or {}).get("id")
+        if v is not None and (i.get("qty") or i.get("net_price")):
+            cnt[v] = cnt.get(v, 0) + abs(float(i.get("qty") or 1) * float(i.get("net_price") or 0)) + 0.001
+    return int(max(cnt, key=cnt.get)) if cnt else None
+
+
 def inbox_client(conf, d, create=True):
     cid = conf["company_id"]
     name = str(d.get("cliente") or "").strip()
@@ -1564,8 +1591,15 @@ def inbox_import(conf, d):
                                  "order" if re.search(r"contab|ordin", tipo, re.I) else "quote")
     if typ not in ("quote", "order", "work_report"):
         raise ValueError("documento deve essere quote, order o work_report")
-    vat_id = inbox_vat(conf, d)
     entity, created = inbox_client(conf, d, create=(typ != "work_report"))
+    vat_id = None
+    if str(d.get("iva") or "").strip() == "" and not created and entity.get("id"):
+        try:
+            vat_id = fic_last_vat(conf, entity["id"])      # senza "iva" nel file: come l'ultimo documento del cliente
+        except Exception:
+            vat_id = None
+    if vat_id is None:
+        vat_id = inbox_vat(conf, d)
     m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(d.get("data") or "").strip())
     day = f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}" if m else date.today().isoformat()
     items = inbox_items(d, vat_id)
@@ -1600,7 +1634,8 @@ def inbox_import(conf, d):
            "cliente": entity.get("name"), "net": net, "client_created": created, "template": (tpl or {}).get("name")}
     if d.get("da_fatturare") and doc.get("id"):
         aperte_add([{"cliente": entity.get("name"), "client_id": entity.get("id"), "lavoro": str(d.get("titolo") or "")[:400],
-                     "importo": net, "iva": str(d.get("iva") or "22"), "data": d.get("data") or "",
+                     "importo": net, "iva": str(d.get("iva") or ("sub" if conf.get("vat_sub") and int(conf["vat_sub"]) == vat_id else
+                                                               "fin" if conf.get("vat_fin") and int(conf["vat_fin"]) == vat_id else "22")), "data": d.get("data") or "",
                      "doc_id": doc["id"], "doc_type": typ, "doc_num": number}])
         out["da_fatturare"] = True
     return out
