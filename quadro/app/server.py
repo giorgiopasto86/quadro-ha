@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 110
+VERSION = 111
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -796,7 +796,7 @@ class Handler(BaseHTTPRequestHandler):
                   "notify_on", "notify_time", "notify_sdi", "vat_sub", "vat_fin", "vat_v",
                   "mail_user", "mail_pass", "mail_name", "mail_imap_host", "mail_imap_port",
                   "mail_smtp_host", "mail_smtp_port", "mail_notify", "mail_sign",
-                  "inbox_on", "notify_kinds", "notify_late_from", "supplier_pay"):
+                  "inbox_on", "notify_kinds", "notify_late_from", "supplier_pay", "recv_pay_method"):
             if k in data:
                 if k in ("token", "mail_pass"):
                     v = (data[k] or "").strip()

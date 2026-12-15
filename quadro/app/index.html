@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 110;
+const APP_VERSION = 111;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1763,13 +1763,25 @@ document.addEventListener("click", async e => {
   const own = (p.payments_list || []).filter(x => x.due_date && x.amount);
   const vat0 = p.entity && p.entity.vat_number, nm0 = pendName(p).trim().toLowerCase();
   const known0 = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat0 && x.vat_number === vat0) || (x.name || "").trim().toLowerCase() === nm0);
-  b.disabled = true; let hist = null; try { hist = await supplierHistory(p, known0); } finally { b.disabled = false; }
+  b.disabled = true; let hist = null, xmlMp = "";
+  try {
+    const [h, f] = await Promise.all([supplierHistory(p, known0).catch(() => null),
+      fetch(`api/recv-file?kind=pending&id=${p.id}`, {cache:"no-store"}).then(r => r.json()).catch(() => ({}))]);
+    hist = h;
+    if (f && f.xml) { const m = /<(?:\w+:)?ModalitaPagamento>\s*(MP\d\d)\s*</.exec(f.xml); if (m) xmlMp = m[1]; }
+  } finally { b.disabled = false; }
   const histPl = hist && !hist.immediate ? historyPlan(hist, dt, gross) : null;
   const sugg = hist ? (hist.immediate ? "subito" : "storico") : null;
-  const pref = (S.conf.supplier_pay || {})[supKey(p)] || sugg || (own.length > 1 ? "fattura" : own.length && own[0].due_date > todayIso() ? "fattura" : "subito");
+  const saved = (S.conf.supplier_pay || {})[supKey(p)];
+  const savedObj = saved && typeof saved === "object" ? saved : { mode: saved };
+  const mp0 = savedObj.mp || xmlMp || "MP05";
+  const acc0 = Number(savedObj.acc) || (mp0 === "MP12" ? Number(S.conf.riba_account_id) : 0) || Number(S.conf.riba_account_id) || (S.accounts[0] || {}).id;
+  const pref = savedObj.mode || sugg || (own.length > 1 ? "fattura" : own.length && own[0].due_date > todayIso() ? "fattura" : "subito");
   const ownTxt = own.length ? own.map(x => `${dIt(x.due_date)} ${eur(x.amount)}`).join(" · ") : "la fattura non indica scadenze";
   const cats = (S.categories || []).map(c => `<option value="${esc(c)}">`).join("");
-  const accOpts = S.accounts.map(a => `<option value="${a.id}" ${a.id === Number(S.conf.riba_account_id) ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  const accOpts = S.accounts.map(a => `<option value="${a.id}" ${a.id === acc0 ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  const mpOpts = [["MP05","Bonifico"],["MP12","RiBa"],["MP08","Carta"],["MP19","Addebito diretto (SDD)"],["MP01","Contanti"],["MP02","Assegno"],["MP23","PagoPA"]]
+    .map(([v, l]) => `<option value="${v}" ${v === mp0 ? "selected" : ""}>${l}${v === xmlMp ? " (indicato in fattura)" : ""}</option>`).join("");
   const radio = (v, t, sub) => `<label class="f" style="flex-direction:row;align-items:flex-start;gap:10px;color:var(--ink);margin:6px 0"><input type="radio" name="regPay" value="${v}" ${pref === v ? "checked" : ""} style="margin-top:3px"> <span><b>${t}</b><br><small class="muted">${sub}</small></span></label>`;
   sheet("Registra fattura", `<p style="margin-top:0"><b>${esc(pendName(p))}</b>${pendNum(p) ? ` · n. ${esc(pendNum(p))}` : ""} del ${dIt(dt)}<br>
       Totale <b>${eur(gross)}</b> <span class="muted">(imponibile ${eur(p.amount_net)}, IVA ${eur(p.amount_vat)})</span></p>
@@ -1781,7 +1793,8 @@ document.addEventListener("click", async e => {
     ${radio("rate", "Rate a fine mese", `<span id="regRateTxt"></span>`)}
     ${radio("data", "Scadenza unica", "alla data che scegli")}
     <div class="grid" style="margin-top:8px">
-      <label class="f" id="regAccL">Pagata dal conto <select id="regAcc">${accOpts}</select></label>
+      <label class="f">Metodo di pagamento <select id="regMp">${mpOpts}</select></label>
+      <label class="f" id="regAccL"><span id="regAccT">Conto</span> <select id="regAcc">${accOpts}</select></label>
       <label class="f" id="regNL">Numero rate <input id="regN" inputmode="numeric" value="4"></label>
       <label class="f" id="regFirstL">Prima rata a fine mese <select id="regFirst">${[0,1,2,3].map(n => `<option value="${n}" ${n === 2 ? "selected" : ""}>${n ? `+${n} ${n === 1 ? "mese" : "mesi"}` : "stesso mese"}</option>`).join("")}</select></label>
       <label class="f" id="regDueL">Scadenza <input type="date" id="regDue" value="${own.length ? own[own.length - 1].due_date : dt}"></label>
@@ -1795,8 +1808,8 @@ document.addEventListener("click", async e => {
       if (mode === "storico" && histPl) pl = histPl.map(x => ({ ...x, status:"not_paid" }));
       else if (mode === "fattura") pl = own.length ? own.map(x => ({ amount:r2(x.amount), due_date:x.due_date, status:"not_paid" })) : [{ amount:gross, due_date:dt, status:"not_paid" }];
       else if (mode === "subito") {
-        const acc = Number($("#regAcc").value); if (!acc) throw new ApiError("Scegli il conto da cui è stata pagata.");
-        pl = [{ amount:gross, due_date:todayIso(), status:"paid", paid_date:todayIso(), payment_account:{ id:acc } }];
+        if (!Number($("#regAcc").value)) throw new ApiError("Scegli il conto da cui è stata pagata.");
+        pl = [{ amount:gross, due_date:todayIso(), status:"paid", paid_date:todayIso() }];
       } else if (mode === "rate") {
         const n = Math.max(1, Math.min(24, parseInt($("#regN").value, 10) || 1)), f = Number($("#regFirst").value) || 0;
         const each = Math.floor(gross / n * 100) / 100;
@@ -1805,6 +1818,8 @@ document.addEventListener("click", async e => {
         if (!$("#regDue").value) throw new ApiError("Scegli la data di scadenza.");
         pl = [{ amount:gross, due_date:$("#regDue").value, status:"not_paid" }];
       }
+      const acc = Number($("#regAcc").value) || 0, mp = $("#regMp").value;
+      if (acc) pl = pl.map(x => ({ ...x, payment_account: { id: acc } }));
       const name = pendName(p), vat = p.entity && p.entity.vat_number;
       const known = (p.entity && p.entity.id) ? p.entity : (S.suppliers || []).find(x => (vat && x.vat_number === vat) || (x.name || "").trim().toLowerCase() === name.trim().toLowerCase());
       const entity = known && known.id ? { id: known.id } : { ...(p.entity || {}), name };
@@ -1815,14 +1830,24 @@ document.addEventListener("click", async e => {
       else if (r2(net + vatAmt - gross) > 0.009) data.amount_withholding_tax = r2(net + vatAmt - gross);   // ritenuta d'acconto (es. commercialista)
       if (p.amount_other_withholding_tax) data.amount_other_withholding_tax = r2(p.amount_other_withholding_tax);
       const cat = ($("#regCat").value || "").trim(); if (cat) data.category = cat;
-      try { await api("POST", `${C()}/received_documents`, { pending_id: p.id, data }); }
-      catch (err) { throw new ApiError(`Fatture in Cloud non ha accettato la registrazione: ${err.message}`); }
-      if ($("#regRemember").checked) { const sp = { ...(S.conf.supplier_pay || {}) }; sp[supKey(p)] = mode === "rate" ? "rate" : mode; await saveConf({ supplier_pay: sp }).catch(() => {}); }
+      let res;
+      try { res = await api("POST", `${C()}/received_documents`, { pending_id: p.id, data }); }
+      catch (err) {
+        if (!acc || mode === "subito") throw new ApiError(`Fatture in Cloud non ha accettato la registrazione: ${err.message}`);
+        data.payments_list = pl.map(({ payment_account, ...x }) => x);     // riprovo senza il conto sulle scadenze aperte
+        try { res = await api("POST", `${C()}/received_documents`, { pending_id: p.id, data }); }
+        catch (err2) { throw new ApiError(`Fatture in Cloud non ha accettato la registrazione: ${err2.message}`); }
+      }
+      const newId = res && res.data && res.data.id;
+      const patch = {};
+      if (newId) patch.recv_pay_method = Object.assign({}, S.conf.recv_pay_method || {}, { [newId]: mp });
+      if ($("#regRemember").checked) patch.supplier_pay = Object.assign({}, S.conf.supplier_pay || {}, { [supKey(p)]: { mode, mp, acc } });
+      if (Object.keys(patch).length) await saveConf(patch).catch(() => {});
       toast(`Fattura di ${name} registrata.`); S.docs = null; renderAcq();
     }}]);
   const sync = () => {
     const mode = (document.querySelector('input[name="regPay"]:checked') || {}).value;
-    $("#regAccL").classList.toggle("hidden", mode !== "subito");
+    $("#regAccT").textContent = mode === "subito" ? "Pagata dal conto" : "Conto di pagamento";
     $("#regNL").classList.toggle("hidden", mode !== "rate"); $("#regFirstL").classList.toggle("hidden", mode !== "rate");
     $("#regDueL").classList.toggle("hidden", mode !== "data");
     const n = Math.max(1, parseInt($("#regN").value, 10) || 1), f = Number($("#regFirst").value) || 0;
