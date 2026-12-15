@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 116
+VERSION = 117
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1979,6 +1979,20 @@ def inbox_import(conf, d):
         docs = fic_find_docs(conf, d["leggi"], d["leggi"].get("quanti") or 3)
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps([doc_summary(x) for x in docs], ensure_ascii=False, indent=1, default=str).encode("utf-8"))
         return {"type": "ha", "id": None, "number": "", "cliente": "lettura documenti", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("collega_fornitore"), dict):
+        m = d["collega_fornitore"]
+        cid = conf["company_id"]
+        did = int(m["id"])
+        vat = re.sub(r"\D", "", str(m.get("piva") or ""))
+        sups = fic_list(conf, f"/c/{cid}/entities/suppliers", {"fields": "id,name,vat_number"})
+        sup = next((x for x in sups if vat and re.sub(r"\D", "", str(x.get("vat_number") or "")) == vat), None)
+        if not sup and m.get("nome"):
+            n = re.sub(r"[^a-z0-9]", "", str(m["nome"]).lower())
+            sup = next((x for x in sups if re.sub(r"[^a-z0-9]", "", str(x.get("name") or "").lower()) == n), None)
+        if not sup:
+            raise ValueError("fornitore non trovato in rubrica")
+        fic_send(conf, "PUT", f"/c/{cid}/received_documents/{did}", {"entity": {"id": int(sup["id"])}})
+        return {"type": "ha", "id": did, "number": "", "cliente": f"fattura collegata a {sup['name']}", "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("listino"), dict):
         m = d["listino"]
         r = listino_import(conf, fornitore=str(m.get("fornitore") or "I.F.EL"), dal=m.get("dal"), force=bool(m.get("force")))
