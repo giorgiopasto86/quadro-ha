@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 117
+VERSION = 118
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1993,6 +1993,28 @@ def inbox_import(conf, d):
             raise ValueError("fornitore non trovato in rubrica")
         fic_send(conf, "PUT", f"/c/{cid}/received_documents/{did}", {"entity": {"id": int(sup["id"])}})
         return {"type": "ha", "id": did, "number": "", "cliente": f"fattura collegata a {sup['name']}", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("listino_leggi"), dict):
+        m = d["listino_leggi"]
+        L = listino_load()
+        if not L["items"]:
+            listino_import(conf, fornitore=str(m.get("fornitore") or "I.F.EL"))
+            L = listino_load()
+        rows = []
+        for it in L["items"].values():
+            st = it.get("storico") or []
+            q = round(sum(float(h.get("qta") or 0) for h in st), 2)
+            sp = round(sum(float(h.get("qta") or 0) * float(h.get("netto") or 0) for h in st), 2)
+            rows.append({"codice": it.get("codice"), "descrizione": it.get("descrizione"), "um": it.get("um"), "quantita": q, "spesa": sp,
+                         "acquisti": len(st), "ultimo_netto": it.get("netto"), "ultima_data": it.get("data"), "min": it.get("min"), "max": it.get("max")})
+        key = {"spesa": "spesa", "acquisti": "acquisti"}.get(str(m.get("ordina") or ""), "quantita")
+        rows.sort(key=lambda r: r[key], reverse=True)
+        out = {"articoli": len(rows), "fatture": len(L["docs"]), "per_quantita": sorted(rows, key=lambda r: r["quantita"], reverse=True)[:int(m.get("quanti") or 20)],
+               "per_spesa": sorted(rows, key=lambda r: r["spesa"], reverse=True)[:int(m.get("quanti") or 20)],
+               "per_acquisti": sorted(rows, key=lambda r: r["acquisti"], reverse=True)[:int(m.get("quanti") or 20)],
+               "spesa_totale": round(sum(r["spesa"] for r in rows), 2)}
+        nm = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "listino"))[:80] or "listino"
+        dbx_upload(conf, f"/risposte/{nm}.json", json.dumps(out, ensure_ascii=False, indent=1).encode("utf-8"))
+        return {"type": "ha", "id": None, "number": "", "cliente": "lettura listino", "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("listino"), dict):
         m = d["listino"]
         r = listino_import(conf, fornitore=str(m.get("fornitore") or "I.F.EL"), dal=m.get("dal"), force=bool(m.get("force")))
