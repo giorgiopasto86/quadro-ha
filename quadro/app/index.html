@@ -1267,7 +1267,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 108;
+const APP_VERSION = 109;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1628,8 +1628,7 @@ async function renderAcq(){
   showMsg("#acqMsg", "");
   const [from, to] = monthRange(S.month);
   const [pending, docs] = await Promise.all([
-    listAll(`${C()}/received_documents/pending`, {type:"expense", fieldset:"detailed"}).catch(e => { if (e.status === 401) throw e; return listAll(`${C()}/received_documents/pending`, {}); })
-      .catch(e => { if (e.status === 401) throw e; return {error:e}; }),
+    pendingList().catch(e => { if (e.status === 401) throw e; return {error:e}; }),
     listAll(`${C()}/received_documents`, {type:"expense", fieldset:"detailed", q:`date >= '${from}' and date <= '${to}'`, sort:"date"}) ]);
   // da registrare
   if (pending.error) { $("#pendTable").innerHTML = `<div class="empty">Non riesco a leggere le fatture da registrare: ${esc(pending.error.message)}</div>`; $("#pendCount").textContent = ""; }
@@ -1652,6 +1651,18 @@ async function renderAcq(){
         : `<span class="tag warn">${paid ? `${paid}/${pl.length} pagate · ` : ""}prossima ${dIt(d.next_due_date || (pl.find(p => !["paid","reversed"].includes(p.status)) || {}).due_date)}</span>`;
       return `<tr><td>${dIt(d.date)}</td><td><b>${esc(d.entity && d.entity.name)}</b>${d.description ? `<div class="muted" style="font-size:12.5px">${esc(d.description.slice(0,70))}</div>` : ""}</td>
         <td class="hide-sm">${esc(d.invoice_number)}</td><td class="hide-sm">${esc(d.category)}</td><td class="num">${eur(d.amount_gross)}</td><td>${st}</td></tr>`; }).join("") + `</tbody></table>`;
+}
+// fatture da registrare con i dettagli (fornitore, numero, data della fattura): l'elenco semplice di FiC non li dà
+async function pendingList(){
+  const get = q => api("GET", `${C()}/received_documents/pending?${new URLSearchParams(q)}`).then(j => j.data || []);
+  let list;
+  try { list = await get({type:"expense", fieldset:"detailed", per_page:50}); }
+  catch (e) { if (e.status === 401) throw e; list = await get({per_page:50}); }
+  return Promise.all(list.map(async p => {
+    if (p.supplier_name || (p.entity && p.entity.name)) return p;
+    try { const d = (await api("GET", `${C()}/received_documents/pending/${p.id}?fieldset=detailed`)).data; return d ? { ...p, ...d } : p; }
+    catch (e) { return p; }
+  }));
 }
 async function loadInfo(){
   if (S.categories) return;
