@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 121
+VERSION = 122
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1628,6 +1628,34 @@ def inbox_client(conf, d, create=True):
     return {k: full.get(k) for k in keep if full.get(k) not in (None, "")}, created
 
 
+CLIENT_FIELDS = {"indirizzo": "address_street", "cap": "address_postal_code", "citta": "address_city",
+                 "provincia": "address_province", "email": "email", "pec": "certified_email", "sdi": "ei_code",
+                 "telefono": "phone"}
+
+
+def inbox_client_update(conf, m):
+    """Aggiorna i dati anagrafici di un cliente esistente (indirizzo, CAP, città, provincia, mail, PEC, SDI, telefono).
+    Codice fiscale e partita IVA NON si cambiano da qui: li scrive Giorgio a mano."""
+    ent, _ = inbox_client(conf, m, create=False)
+    data = {}
+    for k, f in CLIENT_FIELDS.items():
+        v = str(m.get(k) or "").strip()
+        if not v:
+            continue
+        if k == "provincia":
+            v = v.upper()[:2]
+        elif k == "cap" and not re.fullmatch(r"\d{5}", v):
+            raise ValueError("CAP non valido: " + v)
+        data[f] = v[:200]
+    if not data:
+        raise ValueError("nessun dato da aggiornare")
+    cid = conf["company_id"]
+    if "address_street" in data or "address_city" in data:
+        data.setdefault("country", "Italia")
+    fic_send(conf, "PUT", f"/c/{cid}/entities/clients/{int(ent['id'])}", data)
+    return {"cliente": ent.get("name"), "id": ent.get("id"), "aggiornati": sorted(k for k, f in CLIENT_FIELDS.items() if f in data)}
+
+
 def fic_templates(conf, typ):
     """Modelli grafici (anche personalizzati) disponibili per quel tipo di documento."""
     cid = conf["company_id"]
@@ -2074,6 +2102,12 @@ def inbox_import(conf, d):
         mail_send(conf, {"to": m.get("to"), "cc": m.get("cc"), "subject": m.get("subject"), "body": body})
         return {"type": "mail", "id": None, "number": "", "cliente": str(m.get("to") or ""), "net": 0, "client_created": False,
                 "subject": str(m.get("subject") or "")[:120]}
+    if isinstance(d, dict) and isinstance(d.get("cliente_dati"), dict):
+        r = inbox_client_update(conf, d["cliente_dati"])
+        if d.get("risposta"):
+            nm = re.sub(r"[^\w.\- ]", "_", str(d["risposta"]))[:80] or "cliente"
+            dbx_upload(conf, f"/risposte/{nm}.json", json.dumps(r, ensure_ascii=False, indent=1).encode("utf-8"))
+        return {"type": "ha", "id": None, "number": "", "cliente": f"dati cliente aggiornati: {r['cliente']}", "net": 0, "client_created": False}
     if isinstance(d, dict) and (isinstance(d.get("aperta"), dict) or isinstance(d.get("aperte"), list)):
         rows = aperte_add([d["aperta"]] if isinstance(d.get("aperta"), dict) else d["aperte"])
         return {"type": "aperta", "id": None, "number": "", "cliente": ", ".join(sorted({r["cliente"] for r in rows})),
