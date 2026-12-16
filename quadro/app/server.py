@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 123
+VERSION = 124
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -512,6 +512,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/offerte":
             return self.send_json(200, {"data": off_load()})
+        if path == "/api/preventivi":
+            return self.send_json(200, {"data": [{k: v for k, v in x.items() if k != "dati"} | {"ha_dati": bool(x.get("dati"))} for x in prev_load()]})
+        if path.startswith("/api/preventivi/pdf/"):
+            try:
+                with open(prev_pdf_path(path.rsplit("/", 1)[1].rsplit(".", 1)[0]), "rb") as f:
+                    body = f.read()
+            except (ValueError, OSError):
+                return self.send_json(404, {"error": "PDF non trovato"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(body)))
+            self.common_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path.startswith("/api/offerte/pdf/"):
             try:
                 with open(off_pdf_path(path.rsplit("/", 1)[1].rsplit(".", 1)[0]), "rb") as f:
@@ -670,6 +685,15 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/cantieri/foto":
                     return self.send_json(200, {"data": cant_foto_add(data.get("id"), data.get("jpg"), data.get("nome"))})
                 return self.send_json(200, {"data": cant_foto_del(data.get("id"), data.get("foto"))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+        if path in ("/api/preventivi", "/api/preventivi/delete"):
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                if path == "/api/preventivi":
+                    return self.send_json(200, {"data": prev_save(data)})
+                prev_delete(data.get("id"))
+                return self.send_json(200, {"ok": True})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e)})
         if path in ("/api/offerte", "/api/offerte/delete"):
@@ -2083,6 +2107,15 @@ def inbox_import(conf, d):
         name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "ricevute"))[:80] or "ricevute"
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps(recv_read(conf, d["ricevute"]), ensure_ascii=False, indent=1, default=str).encode("utf-8"))
         return {"type": "ha", "id": None, "number": "", "cliente": "lettura fatture ricevute", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("preventivo_pdf"), dict):
+        o = prev_save(d["preventivo_pdf"])
+        if d.get("risposta"):
+            name = re.sub(r"[^\w.\- ]", "_", str(d["risposta"]))[:80] or "preventivo"
+            try:
+                dbx_upload(conf, f"/risposte/{name}.json", json.dumps({"esito": o}, ensure_ascii=False, indent=1).encode("utf-8"))
+            except Exception:
+                pass
+        return {"type": "preventivo_pdf", "id": o["id"], "cliente": o["cliente"], "net": o.get("importo") or 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("modifica"), dict):
         r = inbox_modify(conf, d["modifica"])
         if d.get("risposta"):
@@ -2304,6 +2337,8 @@ def inbox_tick(conf):
                 pass      # richiesta di Claude a Home Assistant: nessuna notifica
             elif r["type"] == "mail":
                 notify("Quadro", "Mail inviata", f"A {r['cliente']}: {r.get('subject', '')}", kind="casella", link="tab:mail")
+            elif r["type"] == "preventivo_pdf":
+                notify("Quadro", "Preventivo salvato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella", link="tab:prev")
             elif r["type"] == "offerta":
                 notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}", kind="casella", link="tab:off")
             elif r["type"] == "dico_firma":
@@ -3269,6 +3304,71 @@ def off_delete(oid):
         pass
 
 
+# ---- preventivi PGE (PDF nel formato classico, fuori da Fatture in Cloud) ---
+PREV_FILE = os.path.join(CONF_DIR, "preventivi_pge.json")
+PREV_PDF = os.path.join(CONF_DIR, "preventivi_pdf")
+PREV_STATI = ("attesa", "accettato", "rifiutato")
+
+
+def prev_load():
+    return read_json(PREV_FILE, [], list)
+
+
+def prev_pdf_path(pid):
+    if not _ID.fullmatch(str(pid or "")):
+        raise ValueError("id non valido")
+    return os.path.join(PREV_PDF, pid + ".pdf")
+
+
+def prev_save(d):
+    """Crea o aggiorna un preventivo PGE. Con "pdf_b64" salva il PDF; "dati" = file di origine (per rifarlo uguale).
+    Senza id, se c'è già un preventivo con stesso cliente e titolo lo sostituisce (nuova versione)."""
+    if not isinstance(d, dict) or not str(d.get("cliente") or "").strip():
+        raise ValueError("manca il cliente")
+    raw = off_pdf_bytes(d["pdf_b64"]) if d.get("pdf_b64") else None
+    with LOCK:
+        items = prev_load()
+        cli, tit = str(d.get("cliente")).strip()[:120], str(d.get("titolo") or "").strip()[:200]
+        pid = d.get("id") if _ID.fullmatch(str(d.get("id") or "")) else None
+        if not pid and not d.get("nuovo"):
+            same = [x for x in items if x.get("cliente", "").lower() == cli.lower() and x.get("titolo", "").lower() == tit.lower()]
+            pid = same[0]["id"] if same else None
+        pid = pid or secrets.token_hex(8)
+        old = next((x for x in items if x.get("id") == pid), {})
+        if not raw and not old.get("pdf"):
+            raise ValueError("manca il PDF")
+        now = datetime.now().isoformat(timespec="seconds")
+        o = {"id": pid, "cliente": cli, "titolo": tit, "luogo": str(d.get("luogo") or old.get("luogo") or "")[:120],
+             "data": _iso_day(d.get("data")) or old.get("data") or date.today().isoformat(),
+             "importo": _num(d.get("importo")) if d.get("importo") not in (None, "") else old.get("importo", 0),
+             "stato": d.get("stato") if d.get("stato") in PREV_STATI else (old.get("stato") or "attesa"),
+             "note": str(d.get("note") if d.get("note") is not None else old.get("note", ""))[:1000],
+             "pdf": old.get("pdf", ""), "dati": d.get("dati") if isinstance(d.get("dati"), dict) else old.get("dati"),
+             "versione": (old.get("versione") or 0) + (1 if raw else 0) or 1,
+             "creato": old.get("creato") or now, "updated": now}
+        if raw:
+            fp = prev_pdf_path(pid)
+            os.makedirs(PREV_PDF, exist_ok=True)
+            tmp = fp + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, fp)
+            o["pdf"] = re.sub(r"[^\w.\- ]", "_", str(d.get("pdf_nome") or f"Preventivo {cli}.pdf"))[:100] or "preventivo.pdf"
+        write_json(PREV_FILE, [x for x in items if x.get("id") != pid] + [o])
+    return {k: v for k, v in o.items() if k != "dati"}
+
+
+def prev_delete(pid):
+    with LOCK:
+        write_json(PREV_FILE, [x for x in prev_load() if x.get("id") != pid])
+    try:
+        os.remove(prev_pdf_path(pid))
+    except (OSError, ValueError):
+        pass
+
+
 # ---- promemoria ----------------------------------------------------------
 MEMO_FILE = os.path.join(CONF_DIR, "promemoria.json")
 MEMO_GROUPS = ("cantiere", "ufficio")
@@ -3688,7 +3788,7 @@ def update_watch():
 
 # ---- copie giornaliere dei dati (storico degli ultimi 30 giorni) -----------------
 STORICO_DIR = os.path.join(CONF_DIR, "storico")
-STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json", "aperte": "aperte.json", "offerte": "offerte.json"}
+STORICO_FILES = {"promemoria": "promemoria.json", "agenda": "agenda.json", "cantieri": "cantieri.json", "aperte": "aperte.json", "offerte": "offerte.json", "preventivi": "preventivi_pge.json"}
 STORICO_KEEP = 30
 
 
@@ -3696,7 +3796,7 @@ def snapshot_now(tag):
     import shutil
     d = os.path.join(STORICO_DIR, tag)
     os.makedirs(d, exist_ok=True)
-    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "aperte.json", "offerte.json", "dico_firma.json"):
+    for name in ("config.json", "promemoria.json", "agenda.json", "cantieri.json", "aperte.json", "offerte.json", "preventivi_pge.json", "dico_firma.json"):
         src = os.path.join(CONF_DIR, name)
         if os.path.exists(src) and _parse_ok(src):
             shutil.copy2(src, os.path.join(d, name))
@@ -3798,7 +3898,7 @@ def snapshot_restore(day, what):
 def data_status():
     out = []
     for label, name in (("Impostazioni", "config.json"), ("Promemoria", "promemoria.json"), ("Agenda", "agenda.json"),
-                        ("Cantieri", "cantieri.json"), ("Da fatturare", "aperte.json"), ("Offerte fornitori", "offerte.json"), ("Timbro e firma DiCo", "dico_firma.json")):
+                        ("Cantieri", "cantieri.json"), ("Da fatturare", "aperte.json"), ("Offerte fornitori", "offerte.json"), ("Preventivi PGE", "preventivi_pge.json"), ("Timbro e firma DiCo", "dico_firma.json")):
         fp = os.path.join(CONF_DIR, name)
         if not os.path.exists(fp):
             out.append({"nome": label, "stato": "vuoto"})

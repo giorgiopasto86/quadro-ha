@@ -654,6 +654,7 @@ body:not(.in-ha) .haonly{display:none!important}
     <button data-tab="cant"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20M4 20V10l8-6 8 6v10M9 20v-6h6v6"/></svg><span class="nl">Cantieri</span></button>
     <button data-tab="cli" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span class="nl">Clienti</span></button>
     <button data-tab="doc"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="nl">Documenti</span></button>
+    <button data-tab="prev" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg><span class="nl">Preventivi PGE</span></button>
     <button data-tab="apr" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span class="nl">Da fatturare</span><span class="badge hidden" id="aprBadge"></span></button>
     <div class="ngrp">Fornitori</div>
     <button data-tab="acq" class="more"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/></svg><span class="nl">Fatture fornitori</span></button>
@@ -1025,6 +1026,14 @@ body:not(.in-ha) .haonly{display:none!important}
     <div class="muted" id="listInfo" style="font-size:13px;margin:0 0 10px"></div>
     <div class="card"><div id="listTable"><div class="loading">Carico…</div></div></div>
   </section>
+  <section id="tab-prev" class="hidden">
+    <div id="prevMsg"></div>
+    <div class="bar"><h2 style="margin:0;font-size:22px">Preventivi PGE</h2><span class="spacer"></span><button class="btn primary" id="prevNew">+ Carica PDF</button></div>
+    <p class="muted" style="font-size:13px;margin:-4px 0 10px">I preventivi nel formato classico PGE, fuori da Fatture in Cloud. Li prepara Claude e arrivano qui da soli.</p>
+    <input type="search" id="prevQ" placeholder="Cerca per cliente o lavoro…" style="width:100%;font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
+    <div class="chips" id="prevFilt" style="margin:0 0 14px"></div>
+    <div class="card"><div id="prevList"><div class="loading">Carico…</div></div></div>
+  </section>
   <section id="tab-off" class="hidden">
     <div id="offMsg"></div>
     <div class="bar"><h2 style="margin:0;font-size:22px">Offerte fornitori</h2><span class="spacer"></span><button class="btn primary" id="offNew">+ Nuova offerta</button></div>
@@ -1277,7 +1286,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 123;
+const APP_VERSION = 124;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -1409,8 +1418,8 @@ function setTab(t){
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navT));
   const mb = document.querySelector(`#nav button[data-tab="${navT}"]`); $("#navMore").classList.toggle("on", !!(mb && mb.classList.contains("more")));
   const on = $("#nav .on"); if (on && on.scrollIntoView) on.scrollIntoView({block:"nearest", inline:"center"});
-  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant","apr","off","list"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
-  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant","apr","off","list"].includes(t));
+  ["home","memo","ag","mail","cassa","fat","scad","acq","doc","cli","rap","dico","pn","set","cant","apr","off","list","prev"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  $("#monthbar").classList.toggle("hidden", ["set","rap","home","cli","mail","dico","memo","ag","cassa","cant","apr","off","list","prev"].includes(t));
   refresh();
 }
 // Dentro Home Assistant la pagina sta in un riquadro che può essere più alto della parte visibile
@@ -1473,6 +1482,7 @@ async function refresh(force){
   if (S.tab === "apr") { try { await renderApr(force); } catch (e) { showMsg("#aprMsg", esc(e.message)); } return; }
   if (S.tab === "dico") { try { await renderDico(force); } catch (e) { showMsg("#dicoMsg", esc(e.message)); } return; }
   if (S.tab === "list") { try { await renderList(force); } catch (e) { showMsg("#listMsg", esc(e.message)); } return; }
+  if (S.tab === "prev") { try { await renderPrev(force); } catch (e) { showMsg("#prevMsg", esc(e.message)); } return; }
   if (S.tab === "off") { try { await renderOff(force); } catch (e) { showMsg("#offMsg", esc(e.message)); } return; }
   if (S.tab === "cant") { try { await renderCant(force); } catch (e) { showMsg("#cantMsg", esc(e.message)); } return; }
   if (S.tab === "mail") { try { await renderMail(force); } catch (e) { showMsg("#mailMsg", esc(e.message)); } return; }
@@ -4496,6 +4506,128 @@ async function dicoShare(d){
 // ---------- CANTIERI ----------
 S.cant = { items:null, cur:null, filt:"in_corso" };
 const CANT_ST = { in_corso:"In corso", attesa:"In attesa", finito:"Finito" };
+// ---------- PREVENTIVI PGE (PDF classico, fuori da Fatture in Cloud) ----------
+const PREV_ST = { attesa:"In attesa", accettato:"Accettato", rifiutato:"Rifiutato" };
+const PV = { items:null, filt:"attesa", q:"" };
+async function prevApi(method, path, body){
+  const r = await fetch("api/preventivi" + path, method === "GET" ? {cache:"no-store"} : {method, headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
+  if (r.status === 401) { showLogin(); throw new ApiError("login"); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(j.error || `Errore ${r.status}`); return j.data;
+}
+async function renderPrev(force){
+  showMsg("#prevMsg", "");
+  if (!PV.items || force) { $("#prevList").innerHTML = `<div class="loading">Carico i preventivi…</div>`; PV.items = await prevApi("GET", ""); }
+  const counts = {}; for (const o of PV.items) counts[o.stato] = (counts[o.stato] || 0) + 1;
+  $("#prevFilt").innerHTML = [...Object.entries(PREV_ST), ["tutti","Tutti"]].map(([k, l]) => `<button class="chip ${PV.filt === k ? "on" : ""}" data-pf="${k}">${l}${k !== "tutti" && counts[k] ? " · " + counts[k] : ""}</button>`).join("");
+  const q = PV.q.toLowerCase();
+  const list = PV.items.filter(o => (PV.filt === "tutti" || o.stato === PV.filt) && (!q || [o.cliente, o.titolo, o.luogo, o.note].join(" ").toLowerCase().includes(q)))
+    .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.updated || "").localeCompare(a.updated || ""));
+  $("#prevList").innerHTML = list.length ? `<table><thead><tr><th>Data</th><th>Cliente / lavoro</th><th class="num">Importo</th></tr></thead><tbody>${list.map(o => `<tr class="click" data-pid="${esc(o.id)}">
+      <td style="white-space:nowrap">${dIt(o.data)}</td>
+      <td><b>${esc(o.cliente)}</b> <span class="cst ${o.stato === "accettato" ? "in_corso" : o.stato === "rifiutato" ? "finito" : "attesa"}">${PREV_ST[o.stato] || ""}</span>
+        <div style="font-size:13.5px">${esc(o.titolo || "")}${o.luogo ? ` <span class="muted">· ${esc(o.luogo)}</span>` : ""}</div>
+        ${(o.versione || 1) > 1 ? `<div class="muted" style="font-size:12.5px">versione ${o.versione} · aggiornato ${dIt((o.updated || "").slice(0, 10))}</div>` : ""}</td>
+      <td class="num">${o.importo ? eur(o.importo) : "—"}${o.importo ? `<div class="muted" style="font-size:11.5px">+ IVA</div>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">${q ? "Nessun preventivo trovato." : PV.items.length ? "Nessun preventivo in questo elenco." : "Ancora nessun preventivo. Chiedi a Claude di prepararne uno: arriva qui da solo."}</div>`;
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-pf]"); if (f) { PV.filt = f.dataset.pf; renderPrev().catch(err => showMsg("#prevMsg", esc(err.message))); return; }
+  const r = e.target.closest("[data-pid]"); if (r) { const o = (PV.items || []).find(x => x.id === r.dataset.pid); if (o) prevOpen(o); }
+});
+$("#prevQ").addEventListener("input", () => { PV.q = $("#prevQ").value.trim(); renderPrev().catch(() => {}); });
+$("#prevNew").onclick = () => prevEdit(null);
+async function prevFile(o){
+  const r = await fetch(`api/preventivi/pdf/${encodeURIComponent(o.id)}.pdf?v=${encodeURIComponent(o.updated || "")}`, {cache:"no-store"});
+  if (!r.ok) throw new ApiError("PDF non trovato.");
+  return new File([await r.blob()], o.pdf || `Preventivo ${o.cliente}.pdf`.replace(/[^\w.\- ]/g, "_"), {type:"application/pdf"});
+}
+async function prevShowPdf(o){
+  const f = await prevFile(o), url = URL.createObjectURL(f);
+  const canShare = navigator.canShare && navigator.canShare({files:[f]});
+  sheet(f.name, `<iframe src="${url}" title="${esc(f.name)}" style="width:100%;height:70vh;border:1px solid var(--line);border-radius:8px"></iframe>
+    <p class="muted" style="font-size:12.5px">Se l'anteprima non si vede, usa «${canShare ? "Condividi / Salva" : "Scarica"}».</p>`, [
+    {label:"Chiudi", fn: async () => { URL.revokeObjectURL(url); }},
+    canShare ? {label:"Condividi / Salva", cls:"primary", fn: async () => { try { await navigator.share({files:[f]}); } catch (e) {} return true; }}
+             : {label:"Scarica", cls:"primary", fn: async () => { const a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); return true; }}]);
+}
+async function prevMail(o){
+  if (!mailReady()) throw new ApiError("Collega prima la posta in Impostazioni → Posta PGE.");
+  const f = await prevFile(o);
+  const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(f); });
+  await loadRef().catch(() => {});
+  const c = findByName(S.ref.clients || [], o.cliente);
+  let to = "";
+  if (c && c.id) { try { to = ((await api("GET", `${C()}/entities/clients/${c.id}`)).data || {}).email || ""; } catch (e) {} }
+  composeMail("new", { title:"Invia preventivo", to, subject:`Preventivo ${o.titolo || "impianto elettrico"}`,
+    body:`${saluto()},\nin allegato il nostro preventivo${o.titolo ? " per " + o.titolo.charAt(0).toLowerCase() + o.titolo.slice(1) : ""}.\n\nCordiali saluti`,
+    files:[{name:f.name, ctype:"application/pdf", data}] });
+}
+async function prevShare(o){
+  const f = await prevFile(o), text = `${saluto()}, le invio il preventivo${o.titolo ? " - " + o.titolo : ""}`;
+  const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
+  const canShare = (() => { try { return !!(navigator.canShare && navigator.canShare({files:[f]})); } catch (e) { return false; } })();
+  const share = async () => { try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {} try { await navigator.share({files:[f]}); return true; } catch (e) { return !!(e && e.name === "AbortError"); } };
+  if (!mac && canShare && await share()) return;
+  const url = URL.createObjectURL(f); setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+  const btns = [];
+  if (canShare) btns.push({label:"WhatsApp con il PDF allegato", cls:"green", fn: async () => { if (!await share()) throw new ApiError("La condivisione non è partita: usa «Apri l'app WhatsApp»."); }});
+  btns.push({label:"Apri l'app WhatsApp", cls: canShare ? "" : "green", fn: async () => {
+    const a = document.createElement("a"); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { location.href = `whatsapp://send?text=${encodeURIComponent(text)}`; }, 800);
+    toast("PDF scaricato: nell'app WhatsApp scegli la chat e trascina il PDF dalla cartella Download.");
+  }});
+  btns.push({label:"Chiudi"});
+  sheet("Preventivo su WhatsApp", `<p>Il PDF <b>${esc(f.name)}</b> è pronto.</p><p class="muted" style="font-size:13.5px">${canShare ? "Scegli <b>WhatsApp</b> nel pannello di condivisione: parte il PDF. Il messaggio è copiato, se vuoi incollalo nella chat." : "Scarico il PDF e apro l'app WhatsApp."}</p>`, btns);
+}
+function prevOpen(o){
+  const stBtn = (k, l) => ({label:l, fn: async () => { await prevApi("POST", "", {id:o.id, cliente:o.cliente, titolo:o.titolo, stato:k}); PV.items = null; toast(`Preventivo segnato: ${PREV_ST[k].toLowerCase()}.`); renderPrev(true); }});
+  sheet(`Preventivo · ${o.cliente}`, `<div class="kv">
+      <span>Cliente</span><span><b>${esc(o.cliente)}</b></span>
+      <span>Lavoro</span><span>${esc(o.titolo || "—")}</span>
+      ${o.luogo ? `<span>Luogo</span><span>${esc(o.luogo)}</span>` : ""}
+      <span>Data</span><span>${dIt(o.data)}</span>
+      <span>Importo</span><span>${o.importo ? eur(o.importo) + " oltre IVA" : "—"}</span>
+      <span>Stato</span><span>${PREV_ST[o.stato] || ""}</span>
+      ${(o.versione || 1) > 1 ? `<span>Versione</span><span>${o.versione} (aggiornato ${dIt((o.updated || "").slice(0, 10))})</span>` : ""}
+      ${o.note ? `<span>Note</span><span>${esc(o.note)}</span>` : ""}</div>`, [
+    {label:"Apri PDF", cls:"primary", fn: async () => { await prevShowPdf(o); return true; }},
+    {label:"WhatsApp", cls:"green", fn: async () => { await prevShare(o); return true; }},
+    {label:"Mail", fn: async () => { await prevMail(o); return true; }},
+    ...(o.stato !== "accettato" ? [stBtn("accettato", "Accettato")] : []),
+    ...(o.stato !== "rifiutato" ? [stBtn("rifiutato", "Rifiutato")] : []),
+    ...(o.stato !== "attesa" ? [stBtn("attesa", "In attesa")] : []),
+    {label:"Modifica", fn: async () => { prevEdit(o); return true; }},
+    {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare il preventivo?", `<p>${esc(o.cliente)} · ${esc(o.titolo || "")}: tolgo la scheda e il PDF. Non si può annullare.</p>`)) return true;
+      await prevApi("POST", "/delete", {id:o.id}); PV.items = null; toast("Preventivo eliminato."); renderPrev(true); }},
+    {label:"Chiudi"}]);
+}
+function prevEdit(o){
+  const isNew = !o; o = o || { cliente:"", titolo:"", luogo:"", data:todayIso(), importo:"", stato:"attesa", note:"" };
+  sheet(isNew ? "Carica un preventivo" : "Modifica preventivo", `<div class="grid big">
+    <label class="f wide">Cliente * <input id="pvCli" value="${esc(o.cliente)}" list="cliList" autocomplete="off"></label>
+    <label class="f wide">Lavoro <input id="pvTit" value="${esc(o.titolo || "")}" placeholder="Es. Impianto elettrico appartamento"></label>
+    <label class="f wide">Luogo <input id="pvLuogo" value="${esc(o.luogo || "")}"></label>
+    <label class="f">Data <input type="date" id="pvData" value="${esc(o.data || "")}"></label>
+    <label class="f">Importo (oltre IVA) <input id="pvImp" inputmode="decimal" value="${o.importo ? String(o.importo).replace(".", ",") : ""}"></label>
+    <label class="f">Stato <select id="pvSt">${Object.entries(PREV_ST).map(([k, l]) => `<option value="${k}" ${k === o.stato ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="f wide">Note <textarea id="pvNote" rows="2">${esc(o.note || "")}</textarea></label>
+    <label class="f wide">PDF ${isNew ? "*" : `<span class="muted">(scegline uno solo per sostituirlo)</span>`}<input type="file" id="pvPdf" accept="application/pdf,.pdf"></label></div>`,
+    [{label:"Annulla"},
+     {label:"Salva", cls:"primary", fn: async () => {
+        const cliente = $("#pvCli").value.trim(); if (!cliente) throw new ApiError("Manca il cliente.");
+        const body = { id:o.id, nuovo:isNew, cliente, titolo:$("#pvTit").value.trim(), luogo:$("#pvLuogo").value.trim(), data:$("#pvData").value,
+          importo:$("#pvImp").value.trim(), stato:$("#pvSt").value, note:$("#pvNote").value.trim() };
+        const file = $("#pvPdf").files[0];
+        if (isNew && !file) throw new ApiError("Scegli il PDF del preventivo.");
+        if (file) {
+          if (file.size > 15e6) throw new ApiError("Il PDF è troppo grande (max 15 MB).");
+          body.pdf_b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = () => ko(new ApiError("Non riesco a leggere il file.")); fr.readAsDataURL(file); });
+          body.pdf_nome = file.name;
+        }
+        await prevApi("POST", "", body); PV.items = null; toast("Preventivo salvato."); await renderPrev(true);
+     }}]);
+  loadRef().catch(() => {});
+}
 // ---------- OFFERTE FORNITORI ----------
 const OFF_ST = { attesa:"Da decidere", accettata:"Accettata", scartata:"Scartata" };
 const OF = { items:null, filt:"attesa", q:"" };
