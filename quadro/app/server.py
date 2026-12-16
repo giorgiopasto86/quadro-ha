@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 126
+VERSION = 127
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1707,7 +1707,7 @@ def fic_templates(conf, typ):
 
 def inbox_template(conf, typ, d):
     """Modello di stampa di Fatture in Cloud: per gli ordini dalla contabilità usa quello che si chiama «Contabilità»."""
-    want = d.get("modello") or ("contab" if typ == "order" else "")
+    want = d.get("modello") or ("contab" if typ == "order" else "PGE Preventivi" if typ == "quote" else "")
     if not want:
         return None
     rx = re.compile(re.escape(str(want)), re.I)
@@ -2030,6 +2030,12 @@ def inbox_modify(conf, m):
         changed += 1
     if m.get("titolo") is not None:
         subject = str(m["titolo"]); changed += 1
+    if m.get("modello"):
+        tpl = inbox_template(conf, d.get("type"), {"modello": m["modello"]})
+        if not tpl:
+            raise ValueError(f"modello di stampa «{m['modello']}» non trovato in Fatture in Cloud")
+        data["template"] = {"id": tpl["id"]}
+        changed += 1
     if m.get("note") is not None:
         notes = "<br>".join(html_escape("- " + n if n else "") for n in (m["note"] if isinstance(m["note"], list) else [m["note"]])); changed += 1
     if not changed:
@@ -3383,7 +3389,7 @@ def prev_fic(conf, pid):
         note.append(f"Opzione (non compresa nel totale): {v.get('titolo', '')} {money_it(float(v.get('prezzo') or 0))}{um}")
     if o.get("fic_id"):
         try:
-            r = inbox_modify(conf, {"id": o["fic_id"], "sezioni": d["sezioni"], "note": note})
+            r = inbox_modify(conf, {"id": o["fic_id"], "sezioni": d["sezioni"], "note": note, "modello": "PGE Preventivi"})
         except Exception as e:      # documento cancellato in FiC: lo rifaccio nuovo
             if "non trovato" not in str(e) and getattr(e, "code", 0) != 404:
                 raise
