@@ -1292,7 +1292,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 125;
+const APP_VERSION = 126;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -4532,6 +4532,7 @@ async function renderPrev(force){
       <td style="white-space:nowrap">${dIt(o.data)}</td>
       <td><b>${esc(o.cliente)}</b> <span class="cst ${o.stato === "accettato" ? "in_corso" : o.stato === "rifiutato" ? "finito" : "attesa"}">${PREV_ST[o.stato] || ""}</span>
         <div style="font-size:13.5px">${esc(o.titolo || "")}${o.luogo ? ` <span class="muted">· ${esc(o.luogo)}</span>` : ""}</div>
+        ${o.fic_id ? `<div class="muted" style="font-size:12.5px">anche in Fatture in Cloud (n. ${esc(o.fic_num || "")})</div>` : ""}
         ${(o.versione || 1) > 1 ? `<div class="muted" style="font-size:12.5px">versione ${o.versione} · aggiornato ${dIt((o.updated || "").slice(0, 10))}</div>` : ""}</td>
       <td class="num">${o.importo ? eur(o.importo) : "—"}${o.importo ? `<div class="muted" style="font-size:11.5px">+ IVA</div>` : ""}</td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">${q ? "Nessun preventivo trovato." : PV.items.length ? "Nessun preventivo in questo elenco." : "Ancora nessun preventivo. Chiedi a Claude di prepararne uno: arriva qui da solo."}</div>`;
@@ -4627,11 +4628,18 @@ function prevOpen(o){
       <span>Data</span><span>${dIt(o.data)}</span>
       <span>Importo</span><span>${o.importo ? eur(o.importo) + " oltre IVA" : "—"}</span>
       <span>Stato</span><span>${PREV_ST[o.stato] || ""}</span>
+      ${o.fic_id ? `<span>Fatture in Cloud</span><span>preventivo n. ${esc(o.fic_num || "")}${(o.fic_ver || 1) < (o.versione || 1) ? ` <span class="tag late">da aggiornare</span>` : ""}</span>` : ""}
       ${(o.versione || 1) > 1 ? `<span>Versione</span><span>${o.versione} (aggiornato ${dIt((o.updated || "").slice(0, 10))})</span>` : ""}
       ${o.note ? `<span>Note</span><span>${esc(o.note)}</span>` : ""}</div>`, [
     {label:"Apri PDF", cls:"primary", fn: async () => { await prevShowPdf(o); return true; }},
     {label:"WhatsApp", cls:"green", fn: async () => { await prevShare(o); return true; }},
     {label:"Mail", fn: async () => { await prevMail(o); return true; }},
+    ...(o.ha_dati ? [{label: o.fic_id ? ((o.fic_ver || 1) < (o.versione || 1) ? "Aggiorna in Fatture in Cloud" : "Rifai in Fatture in Cloud") : "Fai con Fatture in Cloud", fn: async () => {
+      if (!o.fic_id && !await confirmBox("Fare il preventivo in Fatture in Cloud?", `<p>Creo in Fatture in Cloud il preventivo per <b>${esc(o.cliente)}</b> con le stesse voci (${o.importo ? eur(o.importo) + " oltre IVA" : ""}), con il modello di Fatture in Cloud. Il PDF classico resta qui.</p>`)) return true;
+      const r = await prevApi("POST", "/fic", {id:o.id}); PV.items = null;
+      toast(r.nuovo ? `Preventivo n. ${r.fic_num} creato in Fatture in Cloud${r.client_created ? " (cliente nuovo in rubrica)" : ""}.` : `Preventivo n. ${r.fic_num} aggiornato in Fatture in Cloud.`);
+      await renderPrev(true); goLink("doc:" + r.fic_id); }}] : []),
+    ...(o.fic_id ? [{label:`Apri in FiC (n. ${esc(o.fic_num || "")})`, fn: async () => { goLink("doc:" + o.fic_id); }}] : []),
     ...(o.stato !== "accettato" ? [stBtn("accettato", "Accettato")] : []),
     ...(o.stato !== "rifiutato" ? [stBtn("rifiutato", "Rifiutato")] : []),
     ...(o.stato !== "attesa" ? [stBtn("attesa", "In attesa")] : []),

@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 125
+VERSION = 126
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -687,6 +687,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"data": cant_foto_del(data.get("id"), data.get("foto"))})
             except ValueError as e:
                 return self.send_json(400, {"error": str(e)})
+        if path == "/api/preventivi/fic":
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                return self.send_json(200, {"data": prev_fic(load_conf(), str(data.get("id") or ""))})
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self.send_json(502, {"error": f"Fatture in Cloud: {str(e)[:250]}"})
         if path in ("/api/preventivi", "/api/preventivi/delete"):
             try:
                 data = json.loads(self.read_body() or b"{}")
@@ -3345,6 +3353,7 @@ def prev_save(d):
              "note": str(d.get("note") if d.get("note") is not None else old.get("note", ""))[:1000],
              "pdf": old.get("pdf", ""), "dati": d.get("dati") if isinstance(d.get("dati"), dict) else old.get("dati"),
              "versione": (old.get("versione") or 0) + (1 if raw else 0) or 1,
+             "fic_id": old.get("fic_id"), "fic_num": old.get("fic_num"), "fic_ver": old.get("fic_ver"),
              "creato": old.get("creato") or now, "updated": now}
         if raw:
             fp = prev_pdf_path(pid)
@@ -3358,6 +3367,45 @@ def prev_save(d):
             o["pdf"] = re.sub(r"[^\w.\- ]", "_", str(d.get("pdf_nome") or f"Preventivo {cli}.pdf"))[:100] or "preventivo.pdf"
         write_json(PREV_FILE, [x for x in items if x.get("id") != pid] + [o])
     return {k: v for k, v in o.items() if k != "dati"}
+
+
+def prev_fic(conf, pid):
+    """Crea (o aggiorna, se già fatto) il preventivo in Fatture in Cloud dai dati del preventivo PGE."""
+    o = next((x for x in prev_load() if x.get("id") == pid), None)
+    if not o:
+        raise ValueError("preventivo non trovato")
+    d = o.get("dati")
+    if not isinstance(d, dict) or not d.get("sezioni"):
+        raise ValueError("questo preventivo non ha le voci (è un PDF caricato a mano): in Fatture in Cloud va fatto a mano")
+    note = list(d.get("note") or [])
+    for v in d.get("opzioni") or []:
+        um = f"/{v['um']}" if v.get("um") else ""
+        note.append(f"Opzione (non compresa nel totale): {v.get('titolo', '')} {money_it(float(v.get('prezzo') or 0))}{um}")
+    if o.get("fic_id"):
+        try:
+            r = inbox_modify(conf, {"id": o["fic_id"], "sezioni": d["sezioni"], "note": note})
+        except Exception as e:      # documento cancellato in FiC: lo rifaccio nuovo
+            if "non trovato" not in str(e) and getattr(e, "code", 0) != 404:
+                raise
+            r = None
+        if r:
+            with LOCK:
+                items = prev_load()
+                for x in items:
+                    if x.get("id") == pid:
+                        x["fic_ver"] = o.get("versione")
+                write_json(PREV_FILE, items)
+            return {"fic_id": r["id"], "fic_num": r["number"], "nuovo": False}
+    src = dict(d, tipo="Preventivo", documento="quote", cliente=o["cliente"], note=note)
+    src.pop("da_fatturare", None)
+    r = inbox_import(conf, src)
+    with LOCK:
+        items = prev_load()
+        for x in items:
+            if x.get("id") == pid:
+                x.update(fic_id=r["id"], fic_num=r["number"], fic_ver=o.get("versione"))
+        write_json(PREV_FILE, items)
+    return {"fic_id": r["id"], "fic_num": r["number"], "nuovo": True, "client_created": r.get("client_created")}
 
 
 def prev_delete(pid):
