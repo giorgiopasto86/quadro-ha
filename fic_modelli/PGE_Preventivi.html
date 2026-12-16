@@ -17,6 +17,9 @@
 {% set mostra_numero = true %}
 
 <!-- se nessuna riga ha un prezzo (es. rapportino senza importi) nascondo prezzi e totali -->
+{% set fiscale = (documento.nome|lowercase starts with 'fattura') or (documento.nome|lowercase starts with 'nota') %}
+{% set ha_diciture = false %}
+{% for aliquota_iva in aliquote_iva %}{% for dicitura in aliquota_iva.diciture %}{% if dicitura.descrizione %}{% set ha_diciture = true %}{% endif %}{% endfor %}{% endfor %}
 {% set ci_sono_prezzi = false %}
 {% for articolo in articoli %}{% if articolo.prezzo != 0 %}{% set ci_sono_prezzi = true %}{% endif %}{% endfor %}
 
@@ -117,7 +120,7 @@ body { padding:10px 20px 60px 20px; }
 {% if totali.nascondi != 2 and ci_sono_prezzi %}
 <table class="totali" autosize="1">
   {% if not totali.nascondi %}
-    {% if totali.iva > 0 %}
+    {% if totali.iva > 0 or ha_diciture or fiscale %}
     <tr><td align="right" class="grigio">Imponibile</td><td align="right" width="22%">{{ documento.valuta }} {{ cifra(totali.imponibile) }}</td></tr>
     {% for aliquota_iva in aliquote_iva %}
     <tr><td align="right" class="grigio">IVA {{ aliquota_iva.percentuale }}%{% for dicitura in aliquota_iva.diciture %}{% if dicitura.descrizione %} - {{ dicitura.descrizione }}{% endif %}{% endfor %}</td><td align="right">{{ documento.valuta }} {{ cifra(aliquota_iva.iva) }}</td></tr>
@@ -126,10 +129,10 @@ body { padding:10px 20px 60px 20px; }
   {% endif %}
   <tr class="totale_finale">
     <td class="totale_etichetta">
-      {% if totali.iva > 0 and not totali.nascondi %}Totale {{ titolo_doc }} IVA inclusa{% else %}Totale {{ titolo_doc }} - oltre IVA{% endif %}
+      {% if totali.iva > 0 and not totali.nascondi %}Totale {{ titolo_doc }} IVA inclusa{% elseif fiscale or ha_diciture %}Totale {{ titolo_doc }}{% else %}Totale {{ titolo_doc }} - oltre IVA{% endif %}
     </td>
     <td class="totale_importo" width="30%">
-      {% if totali.iva > 0 and not totali.nascondi %}{{ documento.valuta }} {{ cifra(totali.netto_a_pagare) }}{% else %}{{ documento.valuta }} {{ cifra(totali.imponibile) }}{% endif %}
+      {% if (totali.iva > 0 or fiscale or ha_diciture) and not totali.nascondi %}{{ documento.valuta }} {{ cifra(totali.netto_a_pagare) }}{% else %}{{ documento.valuta }} {{ cifra(totali.imponibile) }}{% endif %}
     </td>
   </tr>
 </table>
@@ -147,8 +150,8 @@ body { padding:10px 20px 60px 20px; }
   <div class="blocco_titolo">Modalità di pagamento</div>
   {% if pagamento.metodo.nome %}<b>{{ pagamento.metodo.nome }}</b>{% endif %}
   {% for riga in pagamento.metodo.valori %}<br>{% if riga.chiave %}{{ riga.chiave }}: {% endif %}<b>{{ riga.valore }}</b>{% endfor %}
-  {% if pagamento.mostra_scadenze and count(pagamento.scadenze) > 1 %}
-    {% for scadenza in pagamento.scadenze %}<br>{{ scadenza.scadenza }}: {{ documento.valuta }} {{ cifra(scadenza.ammontare) }}{% endfor %}
+  {% if pagamento.mostra_scadenze and count(pagamento.scadenze) > 0 %}
+    {% for scadenza in pagamento.scadenze %}<br>Scadenza {{ scadenza.scadenza }}: <b>{{ documento.valuta }} {{ cifra(scadenza.ammontare) }}</b>{% endfor %}
   {% endif %}
 </div>
 {% endif %}
@@ -168,6 +171,7 @@ body { padding:10px 20px 60px 20px; }
         <div class="tipo_doc">{{ titolo_doc|uppercase }}</div>
         {% if documento.oggetto %}<div class="sotto_tipo">{{ documento.oggetto }}</div>{% endif %}
         <div class="sotto_tipo">{% if mostra_numero %}N. <b style="color:#{{ nero }}">{{ documento.numero }}{{ documento.serie }}/{{ documento.anno }}</b> &nbsp;·&nbsp; {% endif %}Data <b style="color:#{{ nero }}">{{ documento.data }}</b></div>
+        {% if fiscale and soggetto.piva %}<div class="sotto_tipo">P.IVA {{ soggetto.piva }}{% if soggetto.codfisc and soggetto.codfisc != soggetto.piva %} · C.F. {{ soggetto.codfisc }}{% endif %}</div>{% endif %}
       </td>
     </tr>
   </table>
