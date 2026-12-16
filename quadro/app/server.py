@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 122
+VERSION = 123
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -2102,6 +2102,12 @@ def inbox_import(conf, d):
         mail_send(conf, {"to": m.get("to"), "cc": m.get("cc"), "subject": m.get("subject"), "body": body})
         return {"type": "mail", "id": None, "number": "", "cliente": str(m.get("to") or ""), "net": 0, "client_created": False,
                 "subject": str(m.get("subject") or "")[:120]}
+    if isinstance(d, dict) and isinstance(d.get("fattura"), dict):
+        r = inbox_invoice(conf, d["fattura"])
+        if d.get("risposta"):
+            nm = re.sub(r"[^\w.\- ]", "_", str(d["risposta"]))[:80] or "fattura"
+            dbx_upload(conf, f"/risposte/{nm}.json", json.dumps(r, ensure_ascii=False, indent=1, default=str).encode("utf-8"))
+        return r
     if isinstance(d, dict) and isinstance(d.get("cliente_dati"), dict):
         r = inbox_client_update(conf, d["cliente_dati"])
         if d.get("risposta"):
@@ -2187,6 +2193,75 @@ def inbox_import(conf, d):
     return out
 
 
+def inbox_invoice(conf, m):
+    """Fattura elettronica dalla casella: cliente esistente, voci, IVA. Pagamento come l'ultima fattura elettronica emessa.
+    NON la invia allo SdI (lo fa Giorgio da Quadro). Se c'è la voce in Da fatturare dello stesso cliente e importo la segna fatturata."""
+    cid = conf["company_id"]
+    entity, _ = inbox_client(conf, m, create=False)
+    miss = [n for n, k in (("indirizzo", "address_street"), ("CAP", "address_postal_code"), ("città", "address_city")) if not entity.get(k)]
+    if not (entity.get("tax_code") or entity.get("vat_number")):
+        miss.append("codice fiscale o P.IVA")
+    if miss:
+        raise ValueError(f"al cliente {entity.get('name')} mancano: " + ", ".join(miss))
+    entity.setdefault("ei_code", "0000000")
+    entity.setdefault("country", "Italia")
+    d = dict(m)
+    if not d.get("sezioni"):
+        d["sezioni"] = [{"voci": m.get("voci") or []}]
+    vat_id = inbox_vat(conf, d) if str(d.get("iva") or "").strip() else (fic_last_vat(conf, entity["id"]) or inbox_vat(conf, d))
+    items = inbox_items(d, vat_id)
+    mm = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(d.get("data") or "").strip())
+    day = f"{mm[3]}-{int(mm[2]):02d}-{int(mm[1]):02d}" if mm else date.today().isoformat()
+    data = {"type": "invoice", "entity": entity, "date": day, "items_list": items, "e_invoice": True,
+            "visible_subject": str(d.get("titolo") or "")[:250]}
+    if d.get("note"):
+        data["notes"] = "<br>".join(html_escape(str(n)) for n in (d["note"] if isinstance(d["note"], list) else [d["note"]]))
+    # pagamento e banca come l'ultima fattura elettronica emessa
+    try:
+        last = (fic_get(conf, f"/c/{cid}/issued_documents", {"type": "invoice", "sort": "-date", "per_page": 10, "fieldset": "detailed"}) or {}).get("data") or []
+    except Exception:
+        last = []
+    ref = next((x for x in last if x.get("e_invoice") and x.get("payment_method")), None)
+    ei = {"payment_method": "MP05"}
+    if ref:
+        data["payment_method"] = {"id": ref["payment_method"]["id"]}
+        data["show_payment_method"] = True
+        rei = ref.get("ei_data") or {}
+        ei = {k: rei[k] for k in ("payment_method", "bank_iban", "bank_name", "bank_beneficiary") if rei.get(k)} or ei
+    data["ei_data"] = ei
+    net = round(sum(i["qty"] * i["net_price"] for i in items), 2)
+    due = None
+    try:
+        due = ((fic_send(conf, "POST", f"/c/{cid}/issued_documents/totals", data) or {}).get("data") or {}).get("amount_due")
+    except Exception:
+        pass
+    sc = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(d.get("scadenza") or "").strip())
+    if sc:
+        due_day = f"{sc[3]}-{int(sc[2]):02d}-{int(sc[1]):02d}"
+    else:
+        t = date.today() + timedelta(days=30)
+        due_day = (date(t.year + (t.month == 12), t.month % 12 + 1, 1) - timedelta(days=1)).isoformat()
+    data["payments_list"] = [{"amount": round(float(due), 2) if due is not None else net, "due_date": due_day, "status": "not_paid"}]
+    doc = ((fic_send(conf, "POST", f"/c/{cid}/issued_documents", data) or {}).get("data")) or {}
+    number = f"{doc.get('number', '')}{doc.get('numeration') or ''}"
+    out = {"type": "fattura", "id": doc.get("id"), "number": number, "cliente": entity.get("name"), "net": net,
+           "client_created": False, "totale": due, "scadenza": due_day}
+    # voce in Da fatturare dello stesso cliente e importo → fatturata
+    try:
+        with LOCK:
+            items_ap = aperte_load()
+            nm = (entity.get("name") or "").strip().lower()
+            hit = next((x for x in items_ap if not x.get("fatturata") and abs(float(x.get("importo") or 0) - net) < 0.01 and
+                        (x.get("client_id") == entity.get("id") or str(x.get("cliente") or "").strip().lower() == nm)), None)
+            if hit:
+                hit.update(fatturata=True, fattura=number, fatt_at=datetime.now().isoformat(timespec="seconds"))
+                write_json(APERTE_FILE, items_ap)
+                out["da_fatturare"] = True
+    except Exception:
+        pass
+    return out
+
+
 def inbox_log_add(entry):
     with CONF_LOCK:
         conf = load_conf()
@@ -2239,6 +2314,8 @@ def inbox_tick(conf):
                 label = {"quote": "Preventivo", "order": "Ordine cliente", "work_report": "Rapportino", "invoice": "Fattura",
                          "proforma": "Proforma", "credit_note": "Nota di credito", "delivery_note": "DDT"}.get(r.get("doc_type"), "Documento")
                 notify("Quadro", f"{label} n. {r['number']} modificato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella", link=f"doc:{r['id']}")
+            elif r["type"] == "fattura":
+                notify("Quadro", f"Fattura n. {r['number']} pronta", f"{r['cliente']} · {money_it(r['net'])} oltre IVA · da inviare allo SdI", kind="casella", link=f"doc:{r['id']}" if r.get("id") else None)
             elif r["type"] == "aperta":
                 notify("Quadro", "Da fatturare", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella", link="tab:apr")
             else:
