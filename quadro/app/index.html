@@ -1277,7 +1277,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 120;
+const APP_VERSION = 121;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -3150,7 +3150,7 @@ async function start(){
     if (!ss.authed) return showLogin();
     $("#login").classList.remove("show");
     await loadConf(); refresh(); checkUnseen(); memoLoad().catch(() => {}); agLoad().catch(() => {}); aprLoad().catch(() => {});
-    S.ready = true; goLinkFromHash(); goLinkPending();
+    S.ready = true; goLinkFromHash(); goLinkWatch();
   } catch (e) { if (e.message !== "login") showMsg("#scadMsg", "Non riesco a contattare l'app."); }
 }
 // toccando una notifica Quadro si apre su quello di cui parla: link "mail:<uid>", "ag:<id>", "doc:<id>", "apr:<id>", "tab:<sezione>", "casella"
@@ -3172,31 +3172,53 @@ async function goLink(u){
     else if (k === "casella") { setTab("set"); setTimeout(() => { const c = $("#inboxCard"); if (c) { const dt = c.closest("details"); if (dt) dt.open = true; c.scrollIntoView({behavior:"smooth"}); } }, 400); }
   } catch (e) { toast(e.message || String(e), true); }
 }
+// lo stesso tocco può arrivare da più strade (messaggio, #go=, cache, server): lo eseguo una volta sola
+let _goDone = "";
+function goOnce(u, at){
+  const k = u + "|" + (at || "");
+  if (at && _goDone === k) return;
+  if (at && Date.now() - at > 180000) return;
+  _goDone = k; return goLink(u);
+}
 function goLinkFromHash(){
   const m = /[#&]go=([^&]+)/.exec(location.hash || ""); if (!m) return;
   history.replaceState(null, "", location.pathname + location.search);
   goLink(decodeURIComponent(m[1]));
 }
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.go) { caches.open("quadro-go").then(c => c.delete("go")).catch(() => {}); goLink(e.data.go); } });
+  navigator.serviceWorker.addEventListener("message", e => {
+    if (!(e.data && e.data.go)) return;
+    caches.open("quadro-go").then(c => c.delete("go")).catch(() => {});
+    if (S.ready) goOnce(e.data.go, e.data.at); else S.goWait = {u: e.data.go, at: e.data.at};
+  });
   navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
 }
 window.addEventListener("hashchange", goLinkFromHash);
-// l'iPhone spesso perde il messaggio della notifica: sw.js lo lascia anche in una cache, che leggo quando Quadro torna in primo piano
+// l'iPhone spesso perde il messaggio della notifica: sw.js lascia il tocco in una cache e sul server,
+// e li controllo più volte nei primi secondi dopo l'apertura (il tocco può arrivare dopo che la pagina è già visibile)
 let _goBusy = false;
 async function goLinkPending(){
-  if (_goBusy || !("caches" in window) || !S.ready) return;
+  if (_goBusy || !S.ready) return;
   _goBusy = true;
   try {
-    const c = await caches.open("quadro-go"), r = await c.match("go");
-    if (!r) return;
-    const j = await r.json().catch(() => null); await c.delete("go");
-    if (j && j.u && Date.now() - (j.at || 0) < 120000) await goLink(j.u);
+    if (S.goWait) { const w = S.goWait; S.goWait = null; await goOnce(w.u, w.at); return; }
+    let j = null;
+    if ("caches" in window) {
+      try { const c = await caches.open("quadro-go"), r = await c.match("go"); if (r) { j = await r.json().catch(() => null); await c.delete("go"); } } catch (e) {}
+    }
+    if ("serviceWorker" in navigator) {
+      try {
+        const sub = await pushSubNow();
+        if (sub) { const t = await (await fetch("pub/push/go?ep=" + encodeURIComponent(sub.endpoint), {cache: "no-store"})).json(); if (t && t.u && (!j || (t.at || 0) >= (j.at || 0))) j = t; }
+      } catch (e) {}
+    }
+    if (j && j.u) await goOnce(j.u, j.at || Date.now());
   } catch (e) {} finally { _goBusy = false; }
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(goLinkPending, 300); });
+function goLinkWatch(){ [300, 1200, 2500, 4500, 8000].forEach(ms => setTimeout(goLinkPending, ms)); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") goLinkWatch(); });
 window.addEventListener("focus", () => setTimeout(goLinkPending, 300));
-window.addEventListener("pageshow", () => setTimeout(goLinkPending, 300));
+window.addEventListener("pageshow", goLinkWatch);
 function showLogin(){ $("#login").classList.add("show"); setTimeout(() => $("#loginPw").focus(), 50); }
 $("#loginForm").onsubmit = async ev => {
   ev.preventDefault(); showMsg("#loginMsg", "");

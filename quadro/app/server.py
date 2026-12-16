@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 120
+VERSION = 121
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -415,6 +415,28 @@ class Handler(BaseHTTPRequestHandler):
             if items is None:
                 return self.send_json(404, {"error": "dispositivo non iscritto"})
             return self.send_json(200, {"items": items})
+        if path in ("/pub/push/tap", "/pub/push/go"):
+            # tocco su una notifica: sw.js lo segna qui, la pagina lo riprende appena si apre
+            # (sull'iPhone il messaggio diretto e l'indirizzo con #go= spesso si perdono)
+            q = parse_qs(urlsplit(self.path).query)
+            ep = q.get("ep", [""])[0]
+            with PUSH_LOCK:
+                d = push_data()
+                if not ep or not any(x["endpoint"] == ep for x in d["subs"]):
+                    return self.send_json(404, {"error": "dispositivo non iscritto"})
+                taps = d.setdefault("taps", {})
+                if path.endswith("/tap"):
+                    u = q.get("u", [""])[0][:200]
+                    if u:
+                        taps[ep] = {"u": u, "at": int(time.time() * 1000)}
+                        write_json(PUSH_FILE, d, private=True)
+                    return self.send_json(200, {"ok": True})
+                t = taps.pop(ep, None)
+                if t is not None:
+                    write_json(PUSH_FILE, d, private=True)
+            if t and time.time() * 1000 - t.get("at", 0) < 180000:
+                return self.send_json(200, t)
+            return self.send_json(200, {})
         if path == "/api/push/info":
             if not self.authed():
                 return self.send_json(401, {"error": "login", "login": True})
@@ -1308,11 +1330,18 @@ self.addEventListener('push', e => e.waitUntil((async () => {
   for (const it of items.slice(-5)) await self.registration.showNotification(it.t || 'Quadro', {body: it.b || '', icon: 'icon.png', badge: 'icon.png', tag: 'q' + (it.at || Date.now()) + Math.random(), data: {u: it.u || ''}});
 })()));
 self.addEventListener('notificationclick', e => { e.notification.close(); const u = (e.notification.data || {}).u || ''; e.waitUntil((async () => {
-  if (u) try { const c = await caches.open('quadro-go'); await c.put('go', new Response(JSON.stringify({u, at: Date.now()}))); } catch (err) {}
+  const at = Date.now();
+  if (u) {
+    try { const c = await caches.open('quadro-go'); await c.put('go', new Response(JSON.stringify({u, at}))); } catch (err) {}
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      if (sub) await Promise.race([fetch('pub/push/tap?ep=' + encodeURIComponent(sub.endpoint) + '&u=' + encodeURIComponent(u), {cache: 'no-store'}), new Promise(r => setTimeout(r, 2500))]);
+    } catch (err) {}
+  }
   const all = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
   if (all.length) {
     const c = all[0];
-    if (u) c.postMessage({go: u});
+    if (u) c.postMessage({go: u, at});
     try { return await c.focus(); } catch (err) {}
     if (u && c.navigate) try { return await c.navigate('./#go=' + encodeURIComponent(u)); } catch (err) {}
     return;
