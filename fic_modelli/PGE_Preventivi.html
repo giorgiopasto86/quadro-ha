@@ -1,0 +1,186 @@
+<!-- TEMPLATE PGE CLASSICO (stile dei preventivi PGE) - preparato da Claude per Giorgio, 16/12/2026 -->
+
+{% set config_margine_superiore = 44 %}
+{% set config_margine_inferiore = 24 %}
+{% set config_margine_destro = 12 %}
+{% set config_margine_sinistro = 12 %}
+{% set config_margine_header = 10 %}
+{% set config_margine_footer = 8 %}
+
+{% set rosso = "C8102E" %}
+{% set nero = "1B1B1D" %}
+{% set grigio = "6B6F76" %}
+{% set linea = "E3E5E8" %}
+
+<!-- TITOLO: nel modello "PGE Contabilità" titolo_doc = "Contabilità" e senza numero -->
+{% set titolo_doc = documento.nome %}
+{% set mostra_numero = true %}
+
+<!-- se nessuna riga ha un prezzo (es. rapportino senza importi) nascondo prezzi e totali -->
+{% set ci_sono_prezzi = false %}
+{% for articolo in articoli %}{% if articolo.prezzo != 0 %}{% set ci_sono_prezzi = true %}{% endif %}{% endfor %}
+
+<style>
+body { font-family: {{ documento.font_family }}; color:#{{ nero }}; font-size:10px; }
+@page { font-family: {{ documento.font_family }}; }
+.logo { max-height:72px; max-width:300px; }
+.tipo_doc { color:#{{ rosso }}; font-size:20px; font-weight:bold; letter-spacing:0.5px; }
+.sotto_tipo { color:#{{ grigio }}; font-size:10px; }
+.cliente { width:100%; border-collapse:collapse; margin:0 0 14px 0; }
+.cliente td { border-top:0.6px solid #{{ linea }}; border-bottom:0.6px solid #{{ linea }}; padding:7px 4px; font-size:10px; vertical-align:top; }
+.etichetta { font-size:7.5px; color:#{{ grigio }}; text-transform:uppercase; font-weight:bold; letter-spacing:0.4px; }
+.grigio { color:#{{ grigio }}; }
+.articoli { width:100%; border-collapse:collapse; }
+.articoli th { font-size:7.5px; font-weight:bold; text-transform:uppercase; color:#{{ nero }}; padding:6px 4px; border-bottom:1.4px solid #{{ rosso }}; background:#ffffff; }
+.articoli td { padding:5px 4px 6px 4px; border-bottom:0.6px solid #{{ linea }}; vertical-align:top; font-size:9.5px; }
+.articoli td.voce { padding-left:10px; }
+.voce_titolo { font-weight:bold; color:#{{ nero }}; }
+.voce_desc { color:#{{ grigio }}; font-size:8.5px; margin-top:1px; }
+.articoli td.sezione { padding:12px 4px 4px 4px; border-bottom:1.2px solid #{{ rosso }}; color:#{{ rosso }}; font-weight:bold; font-size:10px; text-transform:uppercase; }
+.articoli td.subtotale { padding:6px 4px 9px 10px; border-top:0.8px solid #{{ nero }}; border-bottom:0; font-weight:bold; font-size:8.5px; text-transform:uppercase; }
+.articoli td.subtotale_importo { padding:6px 4px 9px 4px; border-top:0.8px solid #{{ nero }}; border-bottom:0; font-weight:bold; font-size:10px; text-align:right; }
+.totali { width:100%; border-collapse:collapse; margin-top:14px; }
+.totali td { padding:3px 4px; font-size:9.5px; }
+.totale_finale td { border-top:1.6px solid #{{ rosso }}; padding:10px 4px; }
+.totale_etichetta { font-weight:bold; font-size:12px; color:#{{ nero }}; text-transform:uppercase; }
+.totale_importo { font-weight:bold; font-size:14px; color:#{{ rosso }}; text-align:right; }
+.blocco { margin-top:16px; font-size:9px; color:#{{ grigio }}; }
+.blocco_titolo { font-size:7.5px; font-weight:bold; color:#{{ rosso }}; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px; }
+.footer { border-top:1px solid #{{ rosso }}; padding-top:5px; font-size:8px; color:#{{ nero }}; }
+{% if not pdf %}
+body { padding:10px 20px 60px 20px; }
+.anteprima { font-size:10px; color:#999; text-align:center; border-bottom:1px solid #eee; padding-bottom:8px; margin-bottom:12px; }
+{% endif %}
+</style>
+
+<body>
+
+<table class="cliente">
+  <tr>
+    <td width="16%"><span class="etichetta">Cliente</span></td>
+    <td width="50%">
+      <b>{{ cliente.ragione_sociale }}</b>
+      {% if cliente.indirizzo %}<br><span class="grigio">{{ cliente.indirizzo }}</span>{% endif %}
+    </td>
+    <td width="34%" align="right" class="grigio">
+      {% if cliente.piva %}P.IVA {{ cliente.piva }}<br>{% endif %}
+      {% if cliente.codfisc %}C.F. {{ cliente.codfisc }}<br>{% endif %}
+      {% if cliente.tel %}Tel. {{ cliente.tel }}<br>{% endif %}
+      {% if cliente.mail %}{{ cliente.mail }}{% endif %}
+    </td>
+  </tr>
+</table>
+
+<table class="articoli" autosize="1">
+  <thead>
+    <tr>
+      <th align="left">Descrizione</th>
+      <th align="center" width="8%">Q.tà</th>
+      {% if ci_sono_prezzi %}
+      <th align="right" width="15%">Prezzo unit.</th>
+      <th align="right" width="15%">Totale</th>
+      {% endif %}
+    </tr>
+  </thead>
+  {% for articolo in articoli %}
+    {% if articolo.quantita == 0 and articolo.prezzo == 0 %}
+      {% if articolo.nome|lowercase starts with 'totale ' %}
+        {% set parti = articolo.nome|split(': ') %}
+        <tr>
+          <td class="subtotale" colspan="{% if ci_sono_prezzi %}3{% else %}1{% endif %}">{{ parti[0] }}</td>
+          <td class="subtotale_importo">{{ parti[1] }}</td>
+        </tr>
+      {% else %}
+        <tr><td class="sezione" colspan="{% if ci_sono_prezzi %}4{% else %}2{% endif %}">{{ articolo.nome }}</td></tr>
+      {% endif %}
+    {% else %}
+      {% if documento.prezzi_ivati %}
+        {% set pu = articolo.prezzo_lordo %}{% set pt = articolo.lordo %}
+      {% else %}
+        {% set pu = articolo.prezzo %}{% set pt = articolo.netto %}
+      {% endif %}
+      <tr>
+        <td class="voce">
+          <div class="voce_titolo">{{ articolo.nome }}</div>
+          {% if articolo.descrizione %}<div class="voce_desc">{{ articolo.descrizione }}</div>{% endif %}
+        </td>
+        <td align="center">{{ cifra(articolo.quantita, false) }}{% if articolo.udm %} {{ articolo.udm }}{% endif %}</td>
+        {% if ci_sono_prezzi %}
+        <td align="right">{% if pu != 0 %}{{ documento.valuta }} {{ cifra(pu) }}{% endif %}</td>
+        <td align="right"><b>{% if pt != 0 %}{{ documento.valuta }} {{ cifra(pt) }}{% endif %}</b></td>
+        {% endif %}
+      </tr>
+    {% endif %}
+  {% endfor %}
+</table>
+
+{% if totali.nascondi != 2 and ci_sono_prezzi %}
+<table class="totali" autosize="1">
+  {% if not totali.nascondi %}
+    {% if totali.iva > 0 %}
+    <tr><td align="right" class="grigio">Imponibile</td><td align="right" width="22%">{{ documento.valuta }} {{ cifra(totali.imponibile) }}</td></tr>
+    {% for aliquota_iva in aliquote_iva %}
+    <tr><td align="right" class="grigio">IVA {{ aliquota_iva.percentuale }}%{% for dicitura in aliquota_iva.diciture %}{% if dicitura.descrizione %} - {{ dicitura.descrizione }}{% endif %}{% endfor %}</td><td align="right">{{ documento.valuta }} {{ cifra(aliquota_iva.iva) }}</td></tr>
+    {% endfor %}
+    {% endif %}
+  {% endif %}
+  <tr class="totale_finale">
+    <td class="totale_etichetta">
+      {% if totali.iva > 0 and not totali.nascondi %}Totale {{ titolo_doc }} IVA inclusa{% else %}Totale {{ titolo_doc }} - oltre IVA{% endif %}
+    </td>
+    <td class="totale_importo" width="30%">
+      {% if totali.iva > 0 and not totali.nascondi %}{{ documento.valuta }} {{ cifra(totali.netto_a_pagare) }}{% else %}{{ documento.valuta }} {{ cifra(totali.imponibile) }}{% endif %}
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+{% if documento.note %}
+<div class="blocco">
+  <div class="blocco_titolo">Note</div>
+  {{ documento.note }}
+</div>
+{% endif %}
+
+{% if pagamento.mostra_metodo and (pagamento.metodo.nome or count(pagamento.metodo.valori) > 0) %}
+<div class="blocco">
+  <div class="blocco_titolo">Modalità di pagamento</div>
+  {% if pagamento.metodo.nome %}<b>{{ pagamento.metodo.nome }}</b>{% endif %}
+  {% for riga in pagamento.metodo.valori %}<br>{% if riga.chiave %}{{ riga.chiave }}: {% endif %}<b>{{ riga.valore }}</b>{% endfor %}
+  {% if pagamento.mostra_scadenze and count(pagamento.scadenze) > 1 %}
+    {% for scadenza in pagamento.scadenze %}<br>{{ scadenza.scadenza }}: {{ documento.valuta }} {{ cifra(scadenza.ammontare) }}{% endfor %}
+  {% endif %}
+</div>
+{% endif %}
+
+{% if documento.tipo == 'P' %}<p class="blocco">{{ lang.disclaimer_proforma }}</p>{% endif %}
+
+</body>
+
+<!--PDF-->
+
+<htmlpageheader name="pdf_header">
+  {% if not pdf %}<div class="anteprima">Anteprima: il PDF può differire leggermente.</div>{% endif %}
+  <table width="100%" cellspacing="0" style="border-collapse:collapse">
+    <tr>
+      <td width="55%" valign="middle">{% if documento.logo_1 %}<img src="{{ documento.logo_1 }}" class="logo">{% else %}<b>{{ soggetto.ragione_sociale }}</b>{% endif %}</td>
+      <td width="45%" valign="middle" align="right">
+        <div class="tipo_doc">{{ titolo_doc|uppercase }}</div>
+        {% if documento.oggetto %}<div class="sotto_tipo">{{ documento.oggetto }}</div>{% endif %}
+        <div class="sotto_tipo">{% if mostra_numero %}N. <b style="color:#{{ nero }}">{{ documento.numero }}{{ documento.serie }}/{{ documento.anno }}</b> &nbsp;·&nbsp; {% endif %}Data <b style="color:#{{ nero }}">{{ documento.data }}</b></div>
+      </td>
+    </tr>
+  </table>
+</htmlpageheader>
+
+<htmlpagefooter name="pdf_footer">
+  <table width="100%" cellspacing="0" class="footer">
+    <tr>
+      <td>
+        <b>P.G.E. di Pastorelli Giuliano – Impianti elettrici civili e industriali · Stradone di Villarada 47, 52100 Arezzo</b><br>
+        Tel. 335 6435502 (Giuliano) · 338 5090186 (Giorgio) · info@pgeimpianti.it · pgeimpianti.it
+      </td>
+      <td align="right" valign="bottom" style="color:#{{ rosso }}" width="14%">Pagina {{ num_pagina }}</td>
+    </tr>
+  </table>
+</htmlpagefooter>
