@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 127
+VERSION = 128
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1707,11 +1707,15 @@ def fic_templates(conf, typ):
 
 def inbox_template(conf, typ, d):
     """Modello di stampa di Fatture in Cloud: per gli ordini dalla contabilità usa quello che si chiama «Contabilità»."""
-    want = d.get("modello") or ("contab" if typ == "order" else "PGE Preventivi" if typ == "quote" else "")
-    if not want:
-        return None
-    rx = re.compile(re.escape(str(want)), re.I)
-    return next((t for t in fic_templates(conf, typ) if rx.search(str(t.get("name") or ""))), None)
+    wants = [d["modello"]] if d.get("modello") else (["PGE Contabilit", "contab"] if typ == "order" else
+                                                    ["PGE Preventivi"] if typ in ("quote", "work_report") else [])
+    tpls = fic_templates(conf, typ) if wants else []
+    for want in wants:
+        rx = re.compile(re.escape(str(want)), re.I)
+        t = next((t for t in tpls if rx.search(str(t.get("name") or ""))), None)
+        if t:
+            return t
+    return None
 
 
 def dico_firma_save(data):

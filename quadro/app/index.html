@@ -1292,7 +1292,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 127;
+const APP_VERSION = 128;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2787,7 +2787,7 @@ $("#edSave").onclick = async () => {
     const data = { type, entity, date: $("#edDate").value, visible_subject: $("#edSubject").value.trim(),
       items_list: items.map(i => ({ name:i.name, qty:i.qty, net_price:r2(i.net_price), vat:{ id:i.vat.id }, ...(i.description ? {description:i.description} : {}) })) };
     const notes = $("#edNotes").value.trim(); if (notes) data.notes = htmlText(notes);
-    if (!S.editDoc && type === "order") { const tp = S.edTpl || await orderTemplate(); if (tp) data.template = { id: tp.id }; }   // ordini sempre col modello «Contabilità»
+    if (!S.editDoc && ["order","quote","work_report"].includes(type)) { const tp = S.edTpl || await pgeTemplate(type); if (tp) data.template = { id: tp.id }; }   // modelli PGE: ordini «PGE Contabilità», preventivi e rapportini «PGE Preventivi»
     if (t.pay) {
       const pmId = Number($("#edPayMethod").value);
       const pm = (S.ref.pms || []).find(m => m.id === pmId);
@@ -2884,13 +2884,17 @@ $("#edEntity").addEventListener("input", () => edEntityPicked(false));
 $("#edNewClient").onclick = () => newClient(c => { $("#edEntity").value = c.name; S.edEntity = c; edCliFill(c); });
 
 // modello di stampa fisso per gli ordini cliente: quello che si chiama «… Contabilità»
-async function orderTemplate(){
-  if (S.ordTpl !== undefined) return S.ordTpl;
-  try { const inf = (await api("GET", `${C()}/issued_documents/info?type=order`)).data || {};
-    S.ordTpl = (inf.templates_list || []).find(t => /contab/i.test(t.name || "")) || null; }
+// modelli di stampa PGE: ordini → «PGE Contabilità» (se manca, un altro «Contabilità»), preventivi e rapportini → «PGE Preventivi»
+async function pgeTemplate(type){
+  S.pgeTpl = S.pgeTpl || {};
+  if (S.pgeTpl[type] !== undefined) return S.pgeTpl[type];
+  try { const lst = ((await api("GET", `${C()}/issued_documents/info?type=${type}`)).data || {}).templates_list || [];
+    const f = rx => lst.find(t => rx.test(t.name || ""));
+    S.pgeTpl[type] = (type === "order" ? (f(/pge contabilit/i) || f(/contab/i)) : f(/pge preventivi/i)) || null; }
   catch (e) { return null; }
-  return S.ordTpl;
+  return S.pgeTpl[type];
 }
+const orderTemplate = () => pgeTemplate("order");
 // ---------- elimina documento (solo preventivi, proforma, ordini, DDT, rapportini) ----------
 async function deleteDoc(d){
   const t = DT(d.type);
@@ -3104,6 +3108,7 @@ $("#rSave").onclick = async () => {
     const place = $("#rPlace").value.trim();
     const data = { type:"work_report", entity, date, visible_subject: place ? `Intervento ${place}` : "Intervento",
       notes: htmlText([$("#rDesc").value.trim(), place ? "Luogo: " + place : ""].filter(Boolean).join("\n\n")), items_list: items };
+    { const tp = await pgeTemplate("work_report").catch(() => null); if (tp) data.template = { id: tp.id }; }
     if (S.photos.length) {
       btn.textContent = "Carico le foto…";
       const blob = await photosPdf(`Rapportino ${cli.name} del ${dIt(date)}`);
