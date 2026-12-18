@@ -1010,7 +1010,7 @@ body:not(.in-ha) .haonly{display:none!important}
       <button class="btn" id="dicoFirma"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Timbro e firma</button>
       <button class="btn primary" id="dicoNew">+ Nuova DiCo</button></div>
     <div id="dicoListBox">
-      <input type="search" id="dicoQ" placeholder="Cerca per committente, via, sub…" style="width:100%;font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
+      <input type="search" id="dicoQ" placeholder="Cerca per proprietario, committente, via, sub…" style="width:100%;font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
       <div class="card"><div id="dicoList"></div></div>
     </div>
     <div class="card hidden" id="dicoEd"><h2 id="dicoEdTitle">Nuova DiCo</h2><div class="body" id="dicoForm"></div></div>
@@ -1292,7 +1292,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 128;
+const APP_VERSION = 129;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -3650,10 +3650,12 @@ function dicoImpiantiAuto(d){
   const unit = [d.unita ? d.unita.charAt(0).toUpperCase() + d.unita.slice(1).toLowerCase() : "", d.cat_sub ? "subalterno " + d.cat_sub : ""].filter(Boolean).join(" - ");
   return `${intv}${where ? " " + where : ""}.\n${unit ? unit + ". " : ""}Collegamento all'impianto di terra esistente.${d.potenza ? ` Potenza massima impegnabile: ${d.potenza} kW.` : ""}`;
 }
+// Nome con cui la DiCo compare nell'archivio, nella ricerca e nel file: il proprietario (se manca, il committente)
+function dicoProp(d){ return String((d && (d.proprietario || "").trim()) || (d && d.committente) || ""); }
 function dicoFile(d){
   if (d.file) return d.file.replace(/\.pdf$/i, "");
   const w = s => (String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[A-Za-z]{3,}/g) || []);
-  const cli = (w(d.committente.split(/[-,]/).pop()).shift() || "Cliente"), via = w(d.via.replace(/\b(via|viale|piazza|vicolo|strada|stradone|loc|localita|corso|largo|n)\b/gi, "")).pop() || "";
+  const cli = (w(dicoProp(d).split(/[-,]/).pop()).shift() || "Cliente"), via = w(d.via.replace(/\b(via|viale|piazza|vicolo|strada|stradone|loc|localita|corso|largo|n)\b/gi, "")).pop() || "";
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
   return ["DICO", cap(cli), via && cap(via), d.cat_sub && "Sub" + d.cat_sub].filter(Boolean).join("_");
 }
@@ -3663,9 +3665,9 @@ async function renderDico(force){
   $("#dicoEd").classList.add("hidden"); $("#dicoListBox").classList.remove("hidden");
   if (!S.dico.list || force) { $("#dicoList").innerHTML = `<div class="loading">Carico l'archivio…</div>`; S.dico.list = await dicoApi("GET", ""); }
   const q = S.dico.q.toLowerCase();
-  const rows = S.dico.list.filter(d => !q || [d.committente, d.via, d.comune, d.unita, d.sub, d.descrizione].join(" ").toLowerCase().includes(q));
-  $("#dicoList").innerHTML = rows.length ? `<table><thead><tr><th>Data</th><th>Committente / impianto</th></tr></thead><tbody>${rows.map(d => `<tr class="click" data-dico="${esc(d.id)}">
-      <td style="white-space:nowrap">${dIt(d.data)}</td><td><b>${esc(d.committente)}</b><div class="muted" style="font-size:13px">${esc([d.via, d.comune].filter(Boolean).join(", "))}${d.unita ? " · " + esc(d.unita) : ""}${d.sub ? " · Sub " + esc(d.sub) : ""}</div><div class="muted" style="font-size:12.5px">${esc(d.descrizione || "")}</div></td></tr>`).join("")}</tbody></table>`
+  const rows = S.dico.list.filter(d => !q || [d.proprietario, d.committente, d.via, d.comune, d.unita, d.sub, d.descrizione].join(" ").toLowerCase().includes(q));
+  $("#dicoList").innerHTML = rows.length ? `<table><thead><tr><th>Data</th><th>Proprietario / impianto</th></tr></thead><tbody>${rows.map(d => `<tr class="click" data-dico="${esc(d.id)}">
+      <td style="white-space:nowrap">${dIt(d.data)}</td><td><b>${esc(dicoProp(d))}</b>${d.proprietario && d.committente && d.committente.trim().toLowerCase() !== d.proprietario.trim().toLowerCase() ? `<div class="muted" style="font-size:12.5px">Committente: ${esc(d.committente)}</div>` : ""}<div class="muted" style="font-size:13px">${esc([d.via, d.comune].filter(Boolean).join(", "))}${d.unita ? " · " + esc(d.unita) : ""}${d.sub ? " · Sub " + esc(d.sub) : ""}</div><div class="muted" style="font-size:12.5px">${esc(d.descrizione || "")}</div></td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">${q ? "Nessuna DiCo trovata." : "Nessuna DiCo nell'archivio. Premi «+ Nuova DiCo»."}</div>`;
 }
 $("#dicoList").onclick = e => { const r = e.target.closest("[data-dico]"); if (r) dicoOpen(r.dataset.dico).catch(err => toast(err.message, true)); };
@@ -3675,7 +3677,7 @@ $("#dicoBack").onclick = () => { if (S.dico.cur) { S.dico.cur = null; renderDico
 async function dicoOpen(id){
   const d = await dicoApi("GET", "/" + encodeURIComponent(id));
   const nm = dicoFile(d);
-  sheet(`DiCo · ${d.committente}`, `<div class="kv"><span>Data</span><span>${dIt(d.data)}</span>
+  sheet(`DiCo · ${dicoProp(d)}`, `<div class="kv"><span>Data</span><span>${dIt(d.data)}</span>
       <span>Committente</span><span>${esc(d.committente)}</span><span>Proprietario</span><span>${esc(d.proprietario)}</span>
       <span>Impianto</span><span>${esc(d.descrizione)}</span><span>Ubicazione</span><span>${esc([d.via, d.comune].filter(Boolean).join(", "))}<br><span class="muted">${esc(dicoCat(d))}</span></span>
       <span>Potenza</span><span>${esc(d.potenza)} kW</span><span>File</span><span>${esc(nm)}.pdf</span></div>`, [
@@ -3684,7 +3686,7 @@ async function dicoOpen(id){
     {label:"WhatsApp", cls:"green", fn: async () => { await dicoShare(d); return true; }},
     {label:"Modifica", fn: async () => { dicoEdit(d); }},
     {label:"Duplica (altro Sub)", fn: async () => { const c = JSON.parse(JSON.stringify(d)); c.id = ""; c.cat_sub = ""; c.file = ""; c.file_manual = false; c.data = todayIso(); c.impianti_auto = true; dicoEdit(c); toast("Copia pronta: cambia Sub e dati diversi, poi salva."); }},
-    {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare la DiCo?", `<p>${esc(d.committente)} · ${esc(d.via)}. Non si può annullare.</p>`)) return true;
+    {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare la DiCo?", `<p>${esc(dicoProp(d))} · ${esc(d.via)}. Non si può annullare.</p>`)) return true;
       await dicoApi("POST", "/delete", {id:d.id}); S.dico.list = null; toast("DiCo eliminata."); renderDico(true); }},
     {label:"Chiudi"}]);
 }
@@ -4211,7 +4213,7 @@ function memoEdit(x){
 function dicoEdit(d){
   S.dico.cur = d; if (S.tab !== "dico") setTab("dico");
   $("#dicoListBox").classList.add("hidden"); $("#dicoEd").classList.remove("hidden");
-  $("#dicoEdTitle").textContent = d.id ? `Modifica DiCo · ${d.committente}` : "Nuova DiCo";
+  $("#dicoEdTitle").textContent = d.id ? `Modifica DiCo · ${dicoProp(d)}` : "Nuova DiCo";
   const v = k => esc(d[k] ?? ""), radio = (name, opts, cur) => opts.map(([k, l]) => `<label class="f" style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="radio" name="${name}" value="${k}" ${cur === k ? "checked" : ""}> ${l}</label>`).join("");
   $("#dicoForm").innerHTML = `
     <h3 class="dh">Committente e proprietario</h3>
@@ -4935,7 +4937,7 @@ async function gsRun(q){
     (async () => { await loadRef(); out.cli = (S.ref.clients || []).filter(c => has(c.name) || has(c.vat_number) || has(c.tax_code)).slice(0, 8); })(),
     (async () => { if (!S.conf.has_token) return; out.doc = (await gsDocs()).filter(d => has(d.entity && d.entity.name) || has(`${d.number ?? ""}${d.numeration || ""}`) || has(d.visible_subject)).slice(0, 12); })(),
     (async () => { if (!mailReady()) return; const j = await mailApi("GET", `list?folder=INBOX&q=${encodeURIComponent(q.trim())}`); out.mail = (j.rows || j.messages || j.data || []).slice(0, 8); })(),
-    (async () => { const l = await dicoApi("GET", ""); out.dico = (l || []).filter(d => has(d.committente) || has(d.via) || has(d.comune) || has(d.descrizione)).slice(0, 6); })(),
+    (async () => { const l = await dicoApi("GET", ""); out.dico = (l || []).filter(d => has(d.proprietario) || has(d.committente) || has(d.via) || has(d.comune) || has(d.descrizione)).slice(0, 6); })(),
     (async () => { if (!A.items) await agLoad(); out.ag = (A.items || []).filter(x => has(x.text) || has(x.place)).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 6); })(),
     (async () => { if (!M.items) await memoLoad(); out.memo = (M.items || []).filter(x => has(x.text)).slice(0, 6); })(),
     (async () => { if (!S.cant.items) S.cant.items = await cantApi("GET", ""); out.cant = S.cant.items.filter(c => has(c.nome) || has(c.cliente) || has(c.luogo)).slice(0, 6); })(),
@@ -4953,7 +4955,7 @@ function gsDraw(out, q){
     + g("Documenti", out.doc, d => row("doc:" + d.id, (d.entity && d.entity.name) || "—", `${DT(d.type).one} n. ${d.number ?? ""}${d.numeration || ""} del ${dIt(d.date)}${d.visible_subject ? " · " + d.visible_subject : ""}`, d.amount_gross != null ? eur(d.amount_gross) : ""))
     + g("Posta", out.mail, m => { const f = (m.from || [])[0] || {}; const who = typeof f === "string" ? f : (f.name || f.email || f[0] || f[1] || "");
         return row("mail:" + m.uid, m.subject || "(senza oggetto)", `${who}${m.date ? " · " + dIt(String(m.date).slice(0, 10)) : ""}`); })
-    + g("DiCo", out.dico, d => row("dico:" + d.id, d.committente || "DiCo", [d.via, d.comune, d.data ? dIt(d.data) : ""].filter(Boolean).join(" · ")))
+    + g("DiCo", out.dico, d => row("dico:" + d.id, dicoProp(d) || "DiCo", [d.proprietario && d.committente && d.committente !== d.proprietario ? "committente " + d.committente : "", d.via, d.comune, d.data ? dIt(d.data) : ""].filter(Boolean).join(" · ")))
     + g("Agenda", out.ag, x => row("ag:" + x.id, x.text, [x.date ? dIt(x.date) : "", x.time || ""].filter(Boolean).join(" ")))
     + g("Promemoria", out.memo, x => row("memo:" + x.id, x.text, x.done ? "fatto" : ""));
   box.innerHTML = html || `<p class="muted" style="margin:14px 2px 0">Niente trovato per «${esc(q)}».</p>`;
