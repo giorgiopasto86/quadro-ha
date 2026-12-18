@@ -1293,7 +1293,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 130;
+const APP_VERSION = 131;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -4518,8 +4518,14 @@ function dicoUpload(o){
      }}]);
   loadRef().catch(() => {});
 }
+// v131: anteprima con il visore a tutto schermo (pdf.js) come i Preventivi PGE: l'iframe sull'iPhone si vedeva male
 async function dicoShowPdf(d){
-  const f = await dicoFileObj(d), url = URL.createObjectURL(f);
+  const f = await dicoFileObj(d);
+  try { return await pdfViewer(f); } catch (e) { console.warn(e); }
+  return dicoShowPdfOld(d, f);
+}
+async function dicoShowPdfOld(d, f){
+  const url = URL.createObjectURL(f);
   const canShare = navigator.canShare && navigator.canShare({files:[f]});
   sheet(f.name, `<iframe src="${url}" title="${esc(f.name)}" style="width:100%;height:70vh;border:1px solid var(--line);border-radius:8px"></iframe>
     <p class="muted" style="font-size:12.5px">Se l'anteprima non si vede, usa «${canShare ? "Condividi / Salva" : "Scarica"}».</p>`, [
