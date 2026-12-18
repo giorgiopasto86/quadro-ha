@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 131
+VERSION = 132
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1618,8 +1618,9 @@ def fic_docs_list(conf, typ, q, n=5, ent_id=None):
     raise last or RuntimeError("Fatture in Cloud: elenco documenti non disponibile")
 
 
-def fic_last_vat(conf, client_id):
-    """IVA dell'ultimo documento emesso a quel cliente (fattura, ordine, preventivo, rapportino…), o None."""
+def fic_last_vat(conf, client_id, invoice_first=False):
+    """IVA dell'ultimo documento emesso a quel cliente (fattura, ordine, preventivo, rapportino…), o None.
+    invoice_first (v132): per le fatture conta l'ultima fattura/nota di credito, se c'è."""
     cid = conf["company_id"]
     docs = []
     for t in ("invoice", "order", "quote", "work_report", "proforma", "credit_note"):
@@ -1632,10 +1633,12 @@ def fic_last_vat(conf, client_id):
             if ent.get("id") and int(ent["id"]) != int(client_id):
                 continue
             if any((i.get("vat") or {}).get("id") is not None and (i.get("qty") or i.get("net_price")) for i in d.get("items_list") or []):
-                docs.append(d)
+                docs.append(dict(d, _t=t))
     if not docs:
         return None
     docs.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)), reverse=True)
+    if invoice_first:
+        docs = [d for d in docs if d.get("_t") in ("invoice", "credit_note")] or docs
     cnt = {}
     for i in docs[0].get("items_list") or []:
         v = (i.get("vat") or {}).get("id")
@@ -2294,7 +2297,7 @@ def inbox_invoice(conf, m):
     d = dict(m)
     if not d.get("sezioni"):
         d["sezioni"] = [{"voci": m.get("voci") or []}]
-    vat_id = inbox_vat(conf, d) if str(d.get("iva") or "").strip() else (fic_last_vat(conf, entity["id"]) or inbox_vat(conf, d))
+    vat_id = inbox_vat(conf, d) if str(d.get("iva") or "").strip() else (fic_last_vat(conf, entity["id"], invoice_first=True) or inbox_vat(conf, d))
     items = inbox_items(d, vat_id)
     mm = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(d.get("data") or "").strip())
     day = f"{mm[3]}-{int(mm[2]):02d}-{int(mm[1]):02d}" if mm else date.today().isoformat()

@@ -1293,7 +1293,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 131;
+const APP_VERSION = 132;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -2426,19 +2426,22 @@ function itemRow(it, withVat){
 const fmtQty = n => String(Number(n) || 0).replace(".", ",");
 // IVA dell'ultimo documento fatto a quel cliente (fattura, ordine, preventivo, rapportino…): i documenti nuovi partono da quella
 S.lastVat = {};
-async function lastVatFor(clientId){
+// invoiceFirst (v132): per le fatture conta l'ultima FATTURA del cliente (un rapportino o un ordine fatto dopo non deve cambiare l'IVA)
+async function lastVatFor(clientId, invoiceFirst){
   clientId = Number(clientId); if (!clientId) return null;
-  const hit = S.lastVat[clientId]; if (hit && Date.now() - hit.at < 300000) return hit.r;
+  const key = clientId + (invoiceFirst ? ":inv" : "");
+  const hit = S.lastVat[key]; if (hit && Date.now() - hit.at < 300000) return hit.r;
   const types = ["invoice", "order", "quote", "work_report", "proforma", "credit_note"];
   const get = p => api("GET", `${C()}/issued_documents?${new URLSearchParams(p)}`).then(j => j.data || []);
   const lists = await Promise.all(types.map(t => get({type:t, q:`entity.id = ${clientId}`, sort:"-date", per_page:5, fieldset:"detailed"})
     .catch(e => { if (e.status === 401) throw e; return get({type:t, q:`entity.id = ${clientId}`, per_page:100, fieldset:"detailed"}); })
-    .catch(e => { if (e.status === 401) throw e; return []; })));
+    .catch(e => { if (e.status === 401) throw e; return []; }).then(l => l.map(x => ({ ...x, type: x.type || t })))));
   const docs = lists.flat().filter(d => (!d.entity || !d.entity.id || Number(d.entity.id) === clientId) && (d.items_list || []).some(i => i.vat && i.vat.id !== undefined && (i.qty || i.net_price)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.id || 0) - (a.id || 0));
   let r = null;
+  const invs = invoiceFirst ? docs.filter(d => d.type === "invoice" || d.type === "credit_note") : [];
   if (docs.length) {
-    const d = docs[0], cnt = {};
+    const d = (invs.length ? invs : docs)[0], cnt = {};
     for (const i of d.items_list) if (i.vat && i.vat.id !== undefined && (i.qty || i.net_price)) {
       cnt[i.vat.id] = (cnt[i.vat.id] || 0) + Math.abs((i.qty || 1) * (i.net_price || 0)) + 0.001;
       if (!vatOf(i.vat.id) && i.vat.value !== undefined) (S.ref.vats = S.ref.vats || []).push({ ...i.vat });
@@ -2446,13 +2449,14 @@ async function lastVatFor(clientId){
     const id = Number(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]);
     r = { id, doc: `${(DT(d.type) || {}).one || "documento"} n. ${d.number}${d.numeration || ""} del ${dIt(d.date)}` };
   }
-  S.lastVat[clientId] = { at: Date.now(), r };
+  S.lastVat[key] = { at: Date.now(), r };
   return r;
 }
 function vatName(id){ const c = vatChoices().find(x => x.id === id); if (c) return c.label; const v = vatOf(id); return v ? vatLabel(v) : "IVA"; }
 async function edApplyLastVat(clientId){
   if (S.editDoc || !clientId || DT($("#edType").value).supplier) return;
-  let r = null; try { r = await lastVatFor(clientId); } catch (e) { return; }
+  const t = $("#edType").value;
+  let r = null; try { r = await lastVatFor(clientId, t === "invoice" || t === "credit_note"); } catch (e) { return; }
   if (!r || Number(edCliLoaded) !== Number(clientId)) return;
   S.edVat = r.id;
   let n = 0;
@@ -2686,11 +2690,23 @@ async function transformDoc(d, aprIds){
   if (!aprIds) { try { if (!P.items) await aprLoad(); aprIds = P.items.filter(x => x.doc_id === d.id && !x.fatturata).map(x => x.id); } catch (e) {} }
   const j = await api("GET", `${C()}/issued_documents/transform?original_document_id=${d.id}&new_type=invoice`);
   const draft = j.data || {};
+  // v132: la fattura prende l'IVA dell'ultima fattura del cliente, non quella del rapportino/ordine
+  let items = (draft.items_list || d.items_list || []).map(i => ({ ...i })), vatMsg = "";
+  const ent = draft.entity || d.entity;
+  try {
+    const lv = ent && ent.id ? await lastVatFor(ent.id, true) : null;
+    if (lv && /^fattura|^nota/i.test(lv.doc)) {
+      let n = 0;
+      items = items.map(i => { if (!i.vat || Number(i.vat.id) === lv.id) return i; n++; return { ...i, vat: { id: lv.id } }; });
+      if (n) vatMsg = `IVA ${vatName(lv.id)}, come l'ultima fattura del cliente (${lv.doc}).`;
+    }
+  } catch (e) {}
   $("#sheet").classList.remove("show");
   if (S.tab !== "doc") { S.docType = "invoice"; setTab("doc"); }
   S.editDoc = null;
-  await openEditor({ ...draft, type:"invoice", e_invoice: true, date: todayIso(), entity: draft.entity || d.entity, items_list: draft.items_list || d.items_list,
+  await openEditor({ ...draft, type:"invoice", e_invoice: true, date: todayIso(), entity: ent, items_list: items,
     visible_subject: draft.visible_subject || d.visible_subject, notes: draft.notes ?? d.notes, _apr: aprIds && aprIds.length ? aprIds : null }, `Fattura da ${DT(d.type).one.toLowerCase()} n. ${d.number}`).catch(e => toast(e.message, true));
+  if (vatMsg) toast(vatMsg);
   return true;
 }
 
