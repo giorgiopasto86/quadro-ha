@@ -1,9 +1,9 @@
 {
- "version": 129,
- "notes": "DiCo: in archivio e ricerca compaiono sotto il proprietario (committente sotto, se diverso); nome file dal proprietario",
+ "version": 130,
+ "notes": "DiCo: si possono caricare DiCo gi\u00e0 fatte in PDF (tasto + Carica PDF e casella dico_pdf); PDF, mail e WhatsApp usano il file caricato",
  "sha256": {
-  "server.py": "aa1f5155a8ea91c792ca0f518e4aefc161e5b0bd58e1c30013d0a400f8597d22",
-  "index.html": "91bdf77a1d3ef5456f6ca2b657efd04ee3da4800293dbd230a092a9b1b7c3103",
+  "server.py": "fd9bda0160bdeebc93e4dbdf7d8a1a3f0118d93c137e91ef6c532a261e63d27a",
+  "index.html": "4b3eab27c84bc4a24a283c65021c368e332d4b2a1d6459ad325103ea3ccd0702",
   "manifest.json": "5ea71d769ec38d0b4152a06a6d856caca343c2bf86ab79aa45641308c0c9faf6",
   "icon.png": "13d496b0f3b88cefecbd2410ac08b1ecc6ecc42ca2ff0b083d63bcdb5d4ab9e0",
   "logo.png": "eb172f076c6c77c30c2727431a330f5467c0ae438964697044e1d6b76071faef"

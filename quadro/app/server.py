@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 129
+VERSION = 130
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -546,6 +546,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"log": load_conf().get("inbox_log") or []})
         if path == "/api/dico-firma":
             return self.send_json(200, read_json(os.path.join(CONF_DIR, "dico_firma.json"), {}, dict))
+        if path.startswith("/api/dico/pdf/"):
+            try:
+                with open(dico_pdf_path(path.rsplit("/", 1)[1].rsplit(".", 1)[0]), "rb") as f:
+                    body = f.read()
+            except (ValueError, OSError):
+                return self.send_json(404, {"error": "PDF non trovato"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(body)))
+            self.common_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path.startswith("/api/dico/"):
             try:
                 with open(dico_path(path.rsplit("/", 1)[1]), encoding="utf-8") as f:
@@ -753,6 +766,10 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/dico":
                     return self.send_json(200, {"data": dico_save(data)})
                 os.remove(dico_path(data.get("id")))
+                try:
+                    os.remove(dico_pdf_path(data.get("id")))
+                except OSError:
+                    pass
                 return self.send_json(200, {"ok": True})
             except FileNotFoundError:
                 return self.send_json(404, {"error": "DiCo non trovata"})
@@ -2125,6 +2142,24 @@ def inbox_import(conf, d):
         name = re.sub(r"[^\w.\- ]", "_", str(d.get("risposta") or "ricevute"))[:80] or "ricevute"
         dbx_upload(conf, f"/risposte/{name}.json", json.dumps(recv_read(conf, d["ricevute"]), ensure_ascii=False, indent=1, default=str).encode("utf-8"))
         return {"type": "ha", "id": None, "number": "", "cliente": "lettura fatture ricevute", "net": 0, "client_created": False}
+    if isinstance(d, dict) and isinstance(d.get("dico_pdf"), dict):
+        m = dict(d["dico_pdf"])
+        if not m.get("pdf_b64"):
+            raise ValueError("manca il PDF della DiCo")
+        if not str(m.get("committente") or m.get("proprietario") or "").strip():
+            raise ValueError("manca il committente o il proprietario")
+        m.pop("id", None)
+        m["data"] = _iso_day(m.get("data")) or date.today().isoformat()
+        m.setdefault("committente", m.get("proprietario"))
+        m.setdefault("proprietario", m.get("committente"))
+        o = dico_save(m)
+        if d.get("risposta"):
+            name = re.sub(r"[^\w.\- ]", "_", str(d["risposta"]))[:80] or "dico"
+            try:
+                dbx_upload(conf, f"/risposte/{name}.json", json.dumps({"esito": {k: o.get(k) for k in ("id", "proprietario", "committente", "via", "data", "pdf")}}, ensure_ascii=False, indent=1).encode("utf-8"))
+            except Exception:
+                pass
+        return {"type": "dico", "id": o["id"], "number": "", "cliente": o.get("proprietario") or o.get("committente"), "net": 0, "client_created": False}
     if isinstance(d, dict) and isinstance(d.get("preventivo_pdf"), dict):
         o = prev_save(d["preventivo_pdf"])
         if d.get("risposta"):
@@ -2359,6 +2394,8 @@ def inbox_tick(conf):
                 notify("Quadro", "Preventivo salvato", f"{r['cliente']} · {money_it(r['net'])} oltre IVA", kind="casella", link="tab:prev")
             elif r["type"] == "offerta":
                 notify("Quadro", "Offerta fornitore salvata", f"{r['cliente']}" + (f" n. {r['number']}" if r["number"] else "") + f" · {r.get('subject', '')}", kind="casella", link="tab:off")
+            elif r["type"] == "dico":
+                notify("Quadro", "DiCo aggiunta all'archivio", r["cliente"], kind="casella", link="tab:dico")
             elif r["type"] == "dico_firma":
                 notify("Quadro", "Timbro e firma aggiornati", "Da ora compaiono nelle DiCo.", kind="casella")
             elif r["type"] == "memo":
@@ -3100,6 +3137,14 @@ def dico_path(did):
     return os.path.join(DICO_DIR, did + ".json")
 
 
+DICO_PDF = os.path.join(CONF_DIR, "dico_pdf")
+
+
+def dico_pdf_path(did):
+    dico_path(did)      # controlla l'id
+    return os.path.join(DICO_PDF, did + ".pdf")
+
+
 def dico_list():
     out = []
     try:
@@ -3112,7 +3157,7 @@ def dico_list():
         try:
             with open(os.path.join(DICO_DIR, n), encoding="utf-8") as f:
                 d = json.load(f)
-            out.append({k: d.get(k) for k in ("id", "committente", "proprietario", "via", "comune", "unita", "sub", "data", "descrizione", "updated", "client_id")})
+            out.append({k: d.get(k) for k in ("id", "committente", "proprietario", "via", "comune", "unita", "sub", "data", "descrizione", "updated", "client_id", "pdf")})
         except Exception:
             pass
     out.sort(key=lambda x: (x.get("data") or "", x.get("updated") or ""), reverse=True)
@@ -3120,10 +3165,29 @@ def dico_list():
 
 
 def dico_save(d):
+    """Salva una DiCo. Con "pdf_b64" (v130) salva anche il PDF già fatto (firmato, fatto fuori da Quadro):
+    da quel momento PDF, mail e WhatsApp usano quel file invece di rifarlo dai dati."""
     if not isinstance(d, dict):
         raise ValueError("dati non validi")
     did = d.get("id") or secrets.token_hex(8)
     d["id"] = did
+    b64 = d.pop("pdf_b64", None)
+    if b64:
+        raw = off_pdf_bytes(b64)
+        fp = dico_pdf_path(did)
+        os.makedirs(DICO_PDF, exist_ok=True)
+        tmp = fp + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, fp)
+        d["pdf"] = re.sub(r"[^\w.\- ]", "_", str(d.get("pdf_nome") or d.get("file") or "DiCo.pdf"))[:100] or "DiCo.pdf"
+        if not d["pdf"].lower().endswith(".pdf"):
+            d["pdf"] += ".pdf"
+    elif d.get("pdf") and not os.path.exists(dico_pdf_path(did)):
+        d["pdf"] = ""
+    d.pop("pdf_nome", None)
     d["updated"] = datetime.now().isoformat(timespec="seconds")
     raw = json.dumps(d, ensure_ascii=False)
     if len(raw) > 400_000:

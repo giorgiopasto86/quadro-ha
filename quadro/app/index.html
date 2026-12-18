@@ -1008,6 +1008,7 @@ body:not(.in-ha) .haonly{display:none!important}
     <div id="dicoMsg"></div>
     <div class="bar"><button class="btn" id="dicoBack">‹ Indietro</button><h2 style="margin:0;font-size:19px">Dichiarazioni di conformità</h2><span class="spacer"></span>
       <button class="btn" id="dicoFirma"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Timbro e firma</button>
+      <button class="btn" id="dicoUp">+ Carica PDF</button>
       <button class="btn primary" id="dicoNew">+ Nuova DiCo</button></div>
     <div id="dicoListBox">
       <input type="search" id="dicoQ" placeholder="Cerca per proprietario, committente, via, sub…" style="width:100%;font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px">
@@ -1292,7 +1293,7 @@ body:not(.in-ha) .haonly{display:none!important}
 
 <script>
 "use strict";
-const APP_VERSION = 129;
+const APP_VERSION = 130;
 // ---------- utilità ----------
 const $ = s => document.querySelector(s);
 (function(){
@@ -3531,7 +3532,7 @@ function renderInbox(log){
   $("#ibOn").checked = c.inbox_on !== false;
   const show = l => { $("#ibLog").innerHTML = (l || []).length ? `<div style="font-weight:600;margin-bottom:6px">Ultimi file</div><table><tbody>${l.slice(0, 10).map(x => `<tr>
       <td style="width:120px">${esc(dIt(x.when.slice(0,10)))} ${esc(x.when.slice(11,16))}</td>
-      <td>${x.ok && x.type === "ha" ? `<b>Controllo di Claude</b> su Home Assistant<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "mail" ? `<b>Mail inviata</b> a ${esc(x.cliente)}<div class="sub">${esc(x.subject || "")}</div>` : x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "modifica" ? `<b>Documento n. ${esc(x.number)} modificato</b> · ${esc(x.cliente || "")} · ${eur(x.net || 0)}<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "aperta" ? `<b>Da fatturare</b> · ${esc(x.cliente || "")} · ${eur(x.net || 0)}<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
+      <td>${x.ok && x.type === "ha" ? `<b>Controllo di Claude</b> su Home Assistant<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "mail" ? `<b>Mail inviata</b> a ${esc(x.cliente)}<div class="sub">${esc(x.subject || "")}</div>` : x.ok && x.type === "dico_firma" ? `<b>Timbro e firma DiCo</b> aggiornati<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "dico" ? `<b>DiCo aggiunta</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "modifica" ? `<b>Documento n. ${esc(x.number)} modificato</b> · ${esc(x.cliente || "")} · ${eur(x.net || 0)}<div class="sub">${esc(x.file)}</div>` : x.ok && x.type === "aperta" ? `<b>Da fatturare</b> · ${esc(x.cliente || "")} · ${eur(x.net || 0)}<div class="sub">${esc(x.file)}</div>` : x.ok ? `<b>${x.type === "order" ? "Ordine" : "Preventivo"} n. ${esc(x.number)}</b> · ${esc(x.cliente || "")}<div class="sub">${esc(x.file)}${x.client_created ? " · cliente nuovo" : ""}${x.template ? " · modello " + esc(x.template) : ""}</div>`
                  : `<span class="tag late">non importato</span> ${esc(x.file)}<div class="sub">${esc(x.error || "")}</div>`}</td>
       <td class="num">${x.ok && x.net ? eur(x.net) : ""}</td></tr>`).join("")}</tbody></table>` : ""; };
   if (log) show(log); else fetch("api/inbox").then(r => r.json()).then(j => show(j.log)).catch(() => {});
@@ -3667,12 +3668,13 @@ async function renderDico(force){
   const q = S.dico.q.toLowerCase();
   const rows = S.dico.list.filter(d => !q || [d.proprietario, d.committente, d.via, d.comune, d.unita, d.sub, d.descrizione].join(" ").toLowerCase().includes(q));
   $("#dicoList").innerHTML = rows.length ? `<table><thead><tr><th>Data</th><th>Proprietario / impianto</th></tr></thead><tbody>${rows.map(d => `<tr class="click" data-dico="${esc(d.id)}">
-      <td style="white-space:nowrap">${dIt(d.data)}</td><td><b>${esc(dicoProp(d))}</b>${d.proprietario && d.committente && d.committente.trim().toLowerCase() !== d.proprietario.trim().toLowerCase() ? `<div class="muted" style="font-size:12.5px">Committente: ${esc(d.committente)}</div>` : ""}<div class="muted" style="font-size:13px">${esc([d.via, d.comune].filter(Boolean).join(", "))}${d.unita ? " · " + esc(d.unita) : ""}${d.sub ? " · Sub " + esc(d.sub) : ""}</div><div class="muted" style="font-size:12.5px">${esc(d.descrizione || "")}</div></td></tr>`).join("")}</tbody></table>`
+      <td style="white-space:nowrap">${dIt(d.data)}</td><td><b>${esc(dicoProp(d))}</b>${d.proprietario && d.committente && d.committente.trim().toLowerCase() !== d.proprietario.trim().toLowerCase() ? `<div class="muted" style="font-size:12.5px">Committente: ${esc(d.committente)}</div>` : ""}<div class="muted" style="font-size:13px">${esc([d.via, d.comune].filter(Boolean).join(", "))}${d.unita ? " · " + esc(d.unita) : ""}${d.sub ? " · Sub " + esc(d.sub) : ""}</div><div class="muted" style="font-size:12.5px">${esc(d.descrizione || "")}${d.pdf ? ` <span class="tag src">PDF</span>` : ""}</div></td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">${q ? "Nessuna DiCo trovata." : "Nessuna DiCo nell'archivio. Premi «+ Nuova DiCo»."}</div>`;
 }
 $("#dicoList").onclick = e => { const r = e.target.closest("[data-dico]"); if (r) dicoOpen(r.dataset.dico).catch(err => toast(err.message, true)); };
 $("#dicoQ").addEventListener("input", () => { S.dico.q = $("#dicoQ").value.trim(); renderDico().catch(() => {}); });
 $("#dicoNew").onclick = () => dicoEdit(dicoNew());
+$("#dicoUp").onclick = () => dicoUpload(null);
 $("#dicoBack").onclick = () => { if (S.dico.cur) { S.dico.cur = null; renderDico(); } else setTab("doc"); };
 async function dicoOpen(id){
   const d = await dicoApi("GET", "/" + encodeURIComponent(id));
@@ -3680,12 +3682,12 @@ async function dicoOpen(id){
   sheet(`DiCo · ${dicoProp(d)}`, `<div class="kv"><span>Data</span><span>${dIt(d.data)}</span>
       <span>Committente</span><span>${esc(d.committente)}</span><span>Proprietario</span><span>${esc(d.proprietario)}</span>
       <span>Impianto</span><span>${esc(d.descrizione)}</span><span>Ubicazione</span><span>${esc([d.via, d.comune].filter(Boolean).join(", "))}<br><span class="muted">${esc(dicoCat(d))}</span></span>
-      <span>Potenza</span><span>${esc(d.potenza)} kW</span><span>File</span><span>${esc(nm)}.pdf</span></div>`, [
+      <span>Potenza</span><span>${esc(d.potenza || "")}${d.potenza ? " kW" : ""}</span><span>File</span><span>${d.pdf ? esc(d.pdf) + ` <span class="muted">(PDF caricato)</span>` : esc(nm) + ".pdf"}</span></div>`, [
     {label:"PDF", cls:"primary", fn: async () => { await dicoShowPdf(d); return true; }},
     {label:"Invia per e-mail", fn: async () => { await dicoMail(d); return true; }},
     {label:"WhatsApp", cls:"green", fn: async () => { await dicoShare(d); return true; }},
-    {label:"Modifica", fn: async () => { dicoEdit(d); }},
-    {label:"Duplica (altro Sub)", fn: async () => { const c = JSON.parse(JSON.stringify(d)); c.id = ""; c.cat_sub = ""; c.file = ""; c.file_manual = false; c.data = todayIso(); c.impianti_auto = true; dicoEdit(c); toast("Copia pronta: cambia Sub e dati diversi, poi salva."); }},
+    d.pdf ? {label:"Modifica", fn: async () => { dicoUpload(d); }} : {label:"Modifica", fn: async () => { dicoEdit(d); }},
+    ...(d.pdf ? [] : [{label:"Duplica (altro Sub)", fn: async () => { const c = JSON.parse(JSON.stringify(d)); c.id = ""; c.cat_sub = ""; c.file = ""; c.file_manual = false; c.data = todayIso(); c.impianti_auto = true; dicoEdit(c); toast("Copia pronta: cambia Sub e dati diversi, poi salva."); }}]),
     {label:"Elimina", cls:"danger", fn: async () => { if (!await confirmBox("Eliminare la DiCo?", `<p>${esc(dicoProp(d))} · ${esc(d.via)}. Non si può annullare.</p>`)) return true;
       await dicoApi("POST", "/delete", {id:d.id}); S.dico.list = null; toast("DiCo eliminata."); renderDico(true); }},
     {label:"Chiudi"}]);
@@ -4478,7 +4480,44 @@ async function dicoPdf(d){
   else { putImg(FIRMA.timbro, 210 - M - 45, y + 30, 34, 24); putImg(FIRMA.firma, 210 - M - 47, y + 11.5, 49, 8.5); }
   return pdf.output("blob");
 }
-async function dicoFileObj(d){ const name = dicoFile(d) + ".pdf"; return new File([await dicoPdf(d)], name, {type:"application/pdf"}); }
+async function dicoFileObj(d){
+  // v130: DiCo con PDF caricato (già firmato o fatta fuori da Quadro) → si usa quel file così com'è
+  if (d.pdf && d.id) {
+    const r = await fetch(`api/dico/pdf/${encodeURIComponent(d.id)}.pdf?v=${encodeURIComponent(d.updated || "")}`, {cache:"no-store"});
+    if (r.status === 401) { showLogin(); throw new ApiError("login"); }
+    if (!r.ok) throw new ApiError("PDF della DiCo non trovato.");
+    return new File([await r.blob()], d.pdf, {type:"application/pdf"});
+  }
+  const name = dicoFile(d) + ".pdf"; return new File([await dicoPdf(d)], name, {type:"application/pdf"});
+}
+// v130: carica una DiCo già fatta (PDF) nell'archivio
+function dicoUpload(o){
+  const isNew = !o; o = Object.assign(dicoNew(), o || {}); if (isNew) o.descrizione = "";
+  sheet(isNew ? "Carica una DiCo (PDF)" : "Dati della DiCo", `<div class="grid big">
+    <label class="f wide">Proprietario * <input id="duProp" value="${esc(o.proprietario || "")}" list="cliList" autocomplete="off"></label>
+    <label class="f wide">Committente <input id="duComm" value="${esc(o.committente || "")}" list="cliList" autocomplete="off" placeholder="Se vuoto è uguale al proprietario"></label>
+    <label class="f wide">Via dell'impianto <input id="duVia" value="${esc(o.via || "")}"></label>
+    <label class="f">Comune <input id="duCom" value="${esc(o.comune || "")}"></label>
+    <label class="f">Data <input type="date" id="duData" value="${esc(o.data || todayIso())}"></label>
+    <label class="f wide">Impianto <input id="duDesc" value="${esc(o.descrizione || "")}" placeholder="Es. Prese e forza motrice, quadro di zona"></label>
+    <label class="f">Potenza (kW) <input id="duPot" inputmode="decimal" value="${esc(o.potenza || "")}"></label>
+    <label class="f wide">PDF ${isNew ? "*" : `<span class="muted">(scegline uno solo per sostituirlo)</span>`}<input type="file" id="duPdf" accept="application/pdf,.pdf"></label></div>`,
+    [{label:"Annulla"},
+     {label:"Salva", cls:"primary", fn: async () => {
+        const proprietario = $("#duProp").value.trim(); if (!proprietario) throw new ApiError("Manca il proprietario.");
+        const body = Object.assign({}, o, { proprietario, committente:$("#duComm").value.trim() || proprietario, via:$("#duVia").value.trim(), comune:$("#duCom").value.trim(),
+          data:$("#duData").value || todayIso(), descrizione:$("#duDesc").value.trim(), potenza:$("#duPot").value.trim() });
+        const file = $("#duPdf").files[0];
+        if (isNew && !file) throw new ApiError("Scegli il PDF della DiCo.");
+        if (file) {
+          if (file.size > 15e6) throw new ApiError("Il PDF è troppo grande (max 15 MB).");
+          body.pdf_b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = () => ko(new ApiError("Non riesco a leggere il file.")); fr.readAsDataURL(file); });
+          body.pdf_nome = file.name;
+        }
+        await dicoApi("POST", "", body); S.dico.list = null; toast("DiCo salvata nell'archivio."); await renderDico(true);
+     }}]);
+  loadRef().catch(() => {});
+}
 async function dicoShowPdf(d){
   const f = await dicoFileObj(d), url = URL.createObjectURL(f);
   const canShare = navigator.canShare && navigator.canShare({files:[f]});
