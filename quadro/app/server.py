@@ -46,7 +46,7 @@ FIC_BASE = os.environ.get("FIC_BASE", "https://api-v2.fattureincloud.it").rstrip
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.environ.get("PGE_CONF_DIR") or ("/data" if ADDON else os.path.join(os.path.expanduser("~"), ".pge-acquisti"))
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
-VERSION = 132
+VERSION = 133
 MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -1639,12 +1639,29 @@ def fic_last_vat(conf, client_id, invoice_first=False):
     docs.sort(key=lambda d: (str(d.get("date") or ""), int(d.get("id") or 0)), reverse=True)
     if invoice_first:
         docs = [d for d in docs if d.get("_t") in ("invoice", "credit_note")] or docs
-    cnt = {}
+    cnt, info = {}, {}
     for i in docs[0].get("items_list") or []:
         v = (i.get("vat") or {}).get("id")
         if v is not None and (i.get("qty") or i.get("net_price")):
             cnt[v] = cnt.get(v, 0) + abs(float(i.get("qty") or 1) * float(i.get("net_price") or 0)) + 0.001
-    return int(max(cnt, key=cnt.get)) if cnt else None
+            info[v] = i.get("vat") or {}
+    if not cnt:
+        return None
+    best = int(max(cnt, key=cnt.get))
+    return vat_canon(conf, best, info.get(best) or {})
+
+
+def vat_canon(conf, vid, vat):
+    """v133: aliquota 0% fatta a mano (es. "per clienti finali iva 0") → quella ufficiale delle Impostazioni (vat_fin / vat_sub)."""
+    fin, sub = int(conf.get("vat_fin") or 0), int(conf.get("vat_sub") or 0)
+    if float(vat.get("value") or 0) != 0 or vid in (fin, sub):
+        return vid
+    t = str(vat.get("description") or "").lower()
+    if fin and re.search(r"client[ei] final|a-ter|a ter", t):
+        return fin
+    if sub and "subappalt" in t:
+        return sub
+    return vid
 
 
 def inbox_client(conf, d, create=True):
